@@ -743,7 +743,12 @@ document.querySelectorAll('.board[data-board]').forEach((board) => {
         const grip = button('⠿', `Move ${name} with the arrow keys`, 'panel-grip');
         const collapse = headed && button('▾', `Collapse ${name} to its title bar`, 'panel-collapse');
         const hide = button('✕', `Hide ${name}`, 'panel-close');
-        tools.append(...[grip, collapse, hide].filter(Boolean));
+        if (headed) {
+            tools.append(grip, collapse);
+            head.prepend(hide);
+        } else {
+            tools.append(grip, hide);
+        }
         head.append(tools);
         EDGES.forEach((dir) => {
             // The corner is the keyboard's way in; the other edges are pointer-only

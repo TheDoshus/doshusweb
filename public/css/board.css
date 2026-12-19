@@ -119,7 +119,7 @@
 .panel::after { content: ''; position: absolute; inset: 0 var(--r-l) auto; height: 1px; pointer-events: none;
     background: linear-gradient(90deg, transparent, oklch(var(--accent) / 0.7), transparent);
 }
-:where(.board:not([data-surface="clear"])) > .panel:is(:hover, :focus-within) {
+:where(.board:not([data-surface="clear"])) > .panel:is(:has(> :is(.panel-head, .panel-grab, .panel-dots):hover), :focus-within) {
     border-color: oklch(var(--accent) / 0.85);
     box-shadow: 0 12px 38px oklch(var(--accent) / 0.25), 0 0 0 1px oklch(var(--accent) / 0.4) inset;
 }
@@ -134,7 +134,7 @@
 :where(.board[data-surface="clear"]) > .panel::before, :where(.board[data-surface="clear"]) > .panel::after { opacity: 0; transition: opacity 0.35s ease; }
 :where(.board[data-surface="clear"]) > .panel > .panel-dots::before { opacity: 0; }
 @media (hover: none) {
-    :where(.board[data-surface="clear"]) > .panel:not(.is-collapsed) > :is(.panel-head, .panel-grab) > .panel-tools,
+    :where(.board[data-surface="clear"]) > .panel:not(.is-collapsed) > :is(.panel-head, .panel-grab) > :is(.panel-tools, .panel-close),
     :where(.board[data-surface="clear"]) > .panel:not(.is-collapsed) > .panel-edge[data-dir="se"],
     :where(.board[data-surface="clear"]) > .panel > .panel-dots::before { opacity: 0.35; }
 }
@@ -145,9 +145,10 @@
 :where(.board[data-surface="clear"]) > .panel:is(:has(:focus-visible), .is-holding, .is-dragging, .is-resizing) > .panel-edge[data-dir="se"],
 :where(.board[data-surface="clear"]) > .panel:is(:has(:focus-visible), .is-holding, .is-dragging, .is-resizing) > .panel-dots::before { opacity: 1; }
 @media (hover: hover) {
-    :where(.board[data-surface="clear"]) > .panel:hover { border-color: oklch(var(--accent) / 0.45); box-shadow: 0 0 26px oklch(var(--accent) / 0.16); }
-    :where(.board[data-surface="clear"]) > .panel:hover::before, :where(.board[data-surface="clear"]) > .panel:hover::after,
-    :where(.board[data-surface="clear"]) > .panel:hover > :is(.panel-head, .panel-grab) > .panel-tools,
+    :where(.board[data-surface="clear"]) > .panel:has(> :is(.panel-head, .panel-grab, .panel-dots):hover) { border-color: oklch(var(--accent) / 0.45); box-shadow: 0 0 26px oklch(var(--accent) / 0.16); }
+    :where(.board[data-surface="clear"]) > .panel:has(> :is(.panel-head, .panel-grab, .panel-dots):hover)::before,
+    :where(.board[data-surface="clear"]) > .panel:has(> :is(.panel-head, .panel-grab, .panel-dots):hover)::after { opacity: 1; }
+    :where(.board[data-surface="clear"]) > .panel:hover > :is(.panel-head, .panel-grab) > :is(.panel-tools, .panel-close),
     :where(.board[data-surface="clear"]) > .panel:hover > .panel-edge[data-dir="se"],
     :where(.board[data-surface="clear"]) > .panel:hover > .panel-dots::before { opacity: 1; }
 }
@@ -225,10 +226,11 @@
     background: oklch(var(--space-oled) / 0.6);
 }
 .panel-media > .random-meme-fixed::before { content: 'MEDIA / NODE'; position: absolute; top: 0.55rem; left: 0.65rem;
-    z-index: 2; pointer-events: none; padding: 2px 6px; border-radius: 4px;
+    z-index: 2; pointer-events: none; padding: 2px 6px; border-radius: 4px; transition: opacity 0.2s ease;
     font: 0.6rem var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: oklch(var(--accent) / 0.7);
     background: oklch(var(--space-oled) / 0.55); border: 1px solid oklch(var(--accent) / 0.35); backdrop-filter: blur(4px);
 }
+.panel-media:is(:hover, :focus-within, .is-picked, .is-holding, .is-dragging, .is-resizing) > .random-meme-fixed::before { opacity: 0; }
 /* A picture stretches to its panel's shape (Doshus, 2026-10-17: he likes the stretch); a video keeps
    its own, centered */
 .panel-media > .random-meme-fixed :is(img, video) { display: block; width: 100%; height: 100%; object-fit: fill; }
@@ -241,7 +243,7 @@
     border: 2px solid oklch(var(--accent) / 0.3); border-radius: 15px; padding: 0.5rem;
 }
 .board[data-surface="clear"] > .panel-media:not(.is-holding, .is-dragging, .is-resizing):has(:focus-visible) { border-color: oklch(var(--accent) / 0.7); box-shadow: 0 10px 30px oklch(var(--accent) / 0.4); }
-@media (hover: hover) { .board[data-surface="clear"] > .panel-media:not(.is-holding, .is-dragging, .is-resizing):hover { border-color: oklch(var(--accent) / 0.7); box-shadow: 0 10px 30px oklch(var(--accent) / 0.4); } }
+@media (hover: hover) { .board[data-surface="clear"] > .panel-media:not(.is-holding, .is-dragging, .is-resizing):has(> :is(.panel-grab, .panel-dots):hover) { border-color: oklch(var(--accent) / 0.7); box-shadow: 0 10px 30px oklch(var(--accent) / 0.4); } }
 .board[data-surface="clear"] > .panel-media:is(.is-holding, .is-dragging, .is-resizing) { border-color: oklch(var(--accent)); }
 .board[data-surface="clear"] > .panel-media > .random-meme-fixed { background: none; border-radius: 10px; }
 .board[data-surface="clear"] > .panel-media > .random-meme-fixed::before { content: none; }
@@ -257,15 +259,17 @@
 /* The head is the grab bar. Collapse and ✕ show at its end on hover; the move button appears
    only when a keyboard reaches it, beside them rather than among them, so the head never reflows */
 .panel-tools { display: flex; gap: var(--sp-2xs); position: relative; z-index: 5; opacity: 0; transition: opacity 0.2s ease; }
-.panel-grab > .panel-tools { position: absolute; top: 50%; right: var(--sp-s); translate: 0 -50%; }
-.panel-tools > button, .panel-tools > .board-tools > button { width: 1.75rem; height: 1.75rem; display: grid; place-items: center; padding: 0; cursor: pointer;
-    font-size: 0.8rem; color: oklch(var(--accent)); background: oklch(var(--space-oled) / 0.6);
+.panel-grab > .panel-tools,
+.panel-head > .panel-close { position: absolute; top: var(--sp-s); left: var(--sp-s); }
+.panel-head > .panel-close { z-index: 5; opacity: 0; transition: opacity 0.2s ease; }
+.panel-tools > button, .panel-tools > .board-tools > button, .panel-head > .panel-close { width: 1.75rem; height: 1.75rem; display: grid; place-items: center; padding: 0; cursor: pointer;
+    font-size: 0.8rem; color: oklch(var(--accent)); background: oklch(var(--space-oled) / 0.75);
     border: 1px solid oklch(var(--accent) / 0.3); border-radius: var(--r-s);
 }
-:is(.panel-tools > button, .panel-tools > .board-tools > button):hover { border-color: oklch(var(--accent)); }
+:is(.panel-tools > button, .panel-tools > .board-tools > button, .panel-head > .panel-close):hover { border-color: oklch(var(--accent)); }
 .panel-grip { position: absolute; top: 0; right: calc(100% + var(--sp-2xs)); }
 /* A headless panel's strip can be narrow: there the grip sits under ✕, inside the panel */
-.panel-grab .panel-grip { top: calc(100% + var(--sp-2xs)); right: 0; }
+.panel-grab .panel-grip { top: calc(100% + var(--sp-2xs)); right: auto; left: 0; }
 .panel-grip:not(:focus-visible) { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .panel:not(.panel-media):is(:hover, :focus-within) > .panel-head > .panel-tag { visibility: hidden; }
 .panel.is-dragging :is(.panel-head, .panel-grab, .panel-dots) { cursor: grabbing; }
@@ -273,7 +277,7 @@
    title keeps to one line (cut with …), so the bar is the same height at any width */
 .panel.is-collapsed :is(.panel-body, .panel-foot, .panel-edge) { display: none; }
 .panel.is-collapsed .panel-head h2 { line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.panel.is-collapsed .panel-tools { opacity: 1; }
+.panel.is-collapsed :is(.panel-tools, .panel-close) { opacity: 1; }
 .panel.is-collapsed .panel-tag { visibility: hidden; }
 .panel-collapse { transition: rotate 0.25s ease; }
 .panel.is-collapsed .panel-collapse { rotate: -90deg; }
@@ -290,12 +294,13 @@
 .panel-edge[data-dir="se"] { right: 0; bottom: 0; width: 1.3rem; height: 1.3rem; opacity: 0; border-radius: 0 0 var(--r-l) 0;
     background: linear-gradient(135deg, transparent 55%, oklch(var(--accent) / 0.7) 55% 62%, transparent 62% 72%, oklch(var(--accent) / 0.7) 72% 79%, transparent 79%);
 }
-:where(.board:not([data-surface="clear"])) > .panel:is(:hover, :focus-within) > :is(.panel-head, .panel-grab) > .panel-tools,
+:where(.board:not([data-surface="clear"])) > .panel:is(:hover, :focus-within) > :is(.panel-head, .panel-grab) > :is(.panel-tools, .panel-close),
 :where(.board:not([data-surface="clear"])) > .panel:is(:hover, :focus-within) > .panel-edge[data-dir="se"] { opacity: 1; }
 @media (hover: none) {
-    :where(.board:not([data-surface="clear"])) > .panel > :is(.panel-head, .panel-grab) > .panel-tools,
+    :where(.board:not([data-surface="clear"])) > .panel > :is(.panel-head, .panel-grab) > :is(.panel-tools, .panel-close),
     :where(.board:not([data-surface="clear"])) > .panel > .panel-edge[data-dir="se"] { opacity: 1; }
     .panel:not(.panel-media) .panel-tag { visibility: hidden; }
+    .panel-media > .random-meme-fixed::before { opacity: 0; }
 }
 /* Touch: one big corner to resize by, instead of eight thin edges a thumb catches by accident */
 @media (pointer: coarse) {
@@ -344,7 +349,7 @@
 .tip > a:hover { color: var(--text-main); border-color: var(--text-main); }
 
 /* One focus ring for every control in the system */
-.board-bar button:focus-visible, .board-menu button:focus-visible, .panel-tools button:focus-visible,
+.board-bar button:focus-visible, .board-menu button:focus-visible, .panel-tools button:focus-visible, .panel-close:focus-visible,
 .panel-edge:focus-visible, .fold > summary:focus-visible, .tip > a:focus-visible {
     outline: 2px solid oklch(var(--accent)); outline-offset: 2px; opacity: 1;
 }
