@@ -40,7 +40,21 @@ visitor can make any panel narrow: content styles itself with container queries
 panel's content is sized by the script that owns it), not viewport media queries. The head does
 the same: a narrow one drops its icon, and narrower still the title takes a line of its own
 under the controls, so it never gets crushed.
-The board's bar (Add widget, Reset) sits right above the board unless the page gives it a home:
+**Browse and Edit.** A board is browsed by default: no ✕, grab dots, resize edges, grab strip or
+move/collapse buttons float over what a panel holds, none can be pressed or reached with Tab, a
+head is no grab bar, and a press never starts a drag (so links, buttons, Spotify and memes take
+every click). The page's bar carries one **Edit layout** button (`.board-edit`, `aria-pressed`;
+only a page board's bar has one, a board in a panel has none) that sets `data-board-edit` on
+`<html>`: one attribute for every board on the page, nested boards and Finance Hub's slides
+included, so each slide's button shows the same state. In Edit the button reads **Done**, and
+Escape (when no drag, resize or open Add menu holds it) leaves too. Only then do the controls,
+the drag and resize cursors, the corner, and the handle-only hover glow (the head, grab strip or
+dots, never the panel's body) come back, and drag, resize and the keyboard's move and resize
+grips answer. A **collapsed** panel keeps its ▾ in browse, so none is ever trapped shut; its ✕
+waits for Edit. In Edit, a headed panel's tools sit at its top right, [▾] [✕] side by side; a
+headless panel's (a meme's) ✕ sits at its top left, the keyboard grip under it, so a video's own
+buttons keep the top right clear.
+The board's bar (Edit layout, Add widget, Reset) sits right above the board unless the page gives it a home:
 an empty `<div data-board-bar="nexus">` anywhere on the page (doshus.net puts it in the hero). A page with several boards (Finance Hub's slides) can home all their bars in one spot and show only the current board's: a bar marked `hidden` stays hidden.
 
 **Boards in a panel.** A panel's body can hold a board of its own (`<div class="board" data-board="home-finance">` and its panels, the blocks), and its blocks are arranged within that panel exactly as panels are on the page: moved, resized, hidden, by pointer, touch and keys, each tier saved under its own name. A block is one: grabbing it never grabs its panel, pointing at a panel shows its controls and not its blocks', and the panel holds its board as it changes (grown to hold blocks moved lower, measured again with the rest of the page unless the page's layout is the visitor's own, arranged this visit; held as it was otherwise unless it held just its board). The inner board's tier is its own width's (its panel's body: 12 columns from 1080px down, 6 from 640px), so a visitor who narrows the panel gets the board's smaller layout, swapped in once they let go (meanwhile the blocks it had, fitted into the new grid, the panel holding them as they go), and within a tier it measures again once its width rests, not on every step of a window swept across; a page can move those widths to where its panel's content used to flip, with `--cols` (24, 12, 6) in its own container queries (doshus.net's Finance box stacks its blocks from 770.5px). Content inside a block answers to the block, unless the page queries the panel's body by a container name of its own (doshus.net's boxes: `box`); what can collide when its block is squeezed (doshus.net's site cards) answers to the block. A block made taller than what it holds holds it in its middle (what's too tall for it scrolls from its top). Its Add widget and Reset (＋, ↺) sit with its panel's tools. A block has no head and holds content to its edges, so nothing of the board's covers what it holds: its grab strip only holds its tools, and the block answers a press on the strip's band itself (on what it holds, a picture too) unless it's on a control (a link, button, field or label), taking the pointer only once it moves, so a click lands on what it pressed; an embed keeps its own presses, and the block's dots move it (any frame lets a press on them through until it lifts or ends). A press that waits on a block hears its pointer anywhere, so one flicked out of the block and let go elsewhere ends. Its thin edges tile the gutter beside it, each its own margin and border, so a neighbour's meets it there and neither covers the other. Its ✕ and corner still sit on what it holds: a pointer sees them as it reaches the block, but while a finger or pen is in use (a touch screen, or a touch laptop's last press) they'd be live unseen, so then they wait unseen and untouchable until a finger picks the block (holding it, or having set it down, until a press lands elsewhere). A block carried by a pointer stays under it, whether or not its panel's blur or a transform places a fixed element from the panel. The page's Reset resets every block too and its Undo puts them back; a panel's ↺ resets only its own blocks (Doshus, 2026-10-17).
@@ -77,8 +91,8 @@ an empty `<div data-board-bar="nexus">` anywhere on the page (doshus.net puts it
   (nothing floats up); opening it again pushes down whatever has moved in. A headless media
   panel has no title bar, so no ▾. A page can start a panel collapsed (`data-collapsed`, as a closed fold
   converts): its `data-h` counts the title bar's rows (what the markup lint checks for overlaps; the engine measures the bar itself), and it opens to fit its content. A panel with no title bar ignores it.
-- **Hide and bring back.** ✕ hides a panel and leaves its gap; Add widget (shown only while a
-  panel is hidden) brings it back to its spot. Reset (shown once the layout, or a board's in one
+- **Hide and bring back.** ✕ hides a panel and leaves its gap; Add widget (shown only in Edit, and only while a
+  panel is hidden) brings it back to its spot. Reset (shown, in browse as in Edit, once the layout, or a board's in one
   of its panels, differs from its default) returns the board and every board in its panels to
   their defaults; a board in a panel gives up its save in every tier, since its tier can change
   as its panel goes back to its default width. It then offers Undo reset while that would put
@@ -161,7 +175,7 @@ these or a host stylesheet on top.
 | `--glide`, `--ghost-glide` | How long panels and the ghost glide (ms) |
 | `--hold` | How long a finger rests before a panel lifts (ms) |
 | `--panel-fill`, `--panel-backdrop` | The panel glass: fill alpha, and a backdrop filter (`blur(5px)`, or `none` over a busy background on weak hardware) |
-| `data-surface="clear"` on the board | No glass, frame, grab dots or controls at rest; a faint frame and the controls when a panel is reached for (hovered where pointers hover, or holding keyboard focus: a click's focus leaves nothing behind), a glow when held or carried, every panel's frame while arranging; on touch screens the controls and dots stay faint |
+| `data-surface="clear"` on the board | No glass, frame or label on a meme's slot (no MEDIA / NODE; a glass board's slot keeps its label until Edit), and in browse no grab dots or controls at all (they belong to Edit); in Edit, a faint frame and the controls when a panel is reached for (its handle hovered where pointers hover, or holding keyboard focus: a click's focus leaves nothing behind), a glow when held or carried, every panel's frame while arranging; on touch screens the controls and dots stay faint |
 | `--sp-*`, `--r-*`, `--fs-*`, `--font-mono`, `--font-title` | Spacing, radius and type scales |
 | Panel surface, snap field, ghost colors | The host's own styles for `.panel`, `.board::before`, `.board-ghost` |
 

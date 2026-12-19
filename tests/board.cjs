@@ -26,9 +26,26 @@ const settled = (handle, subtree = true) => handle.evaluate((n, subtree) => Prom
     Promise.allSettled(n.getAnimations({ subtree }).map((a) => a.finished)), new Promise((r) => setTimeout(r, 2000))]), subtree);
 
 
+// A browser whose contexts start in Edit mode (data-board-edit on <html> from the first paint, as board.js reads
+// it) unless a case passes browse: true to newContext: the page as a first visit shows it
+function inEdit(browser) {
+    const newContext = browser.newContext.bind(browser);
+    browser.newContext = async ({ browse, ...opts } = {}) => {
+        const ctx = await newContext(opts);
+        if (!browse) await ctx.addInitScript(() => { // an init script can run before <html> exists
+            const on = () => document.documentElement.setAttribute('data-board-edit', '');
+            if (document.documentElement) on();
+            else new MutationObserver((_, o) => { if (document.documentElement) { on(); o.disconnect(); } }).observe(document, { childList: true });
+        });
+        return ctx;
+    };
+    return browser;
+}
+
 let base;
-async function open(browser, opts = WIDE, { init, motion = 'reduce', delayBoard, path = PAGE, route } = {}) {
-    const ctx = await browser.newContext({ ...opts, reducedMotion: motion });
+// Cases arrange boards, so contexts start in Edit (inEdit); browse: true opens the page as a first visit shows it
+async function open(browser, opts = WIDE, { init, motion = 'reduce', delayBoard, path = PAGE, route, browse = false } = {}) {
+    const ctx = await browser.newContext({ ...opts, reducedMotion: motion, browse });
     if (init) await ctx.addInitScript(init);
     await ctx.route((url) => !url.href.startsWith(base), (r) => r.abort()); // nothing leaves the machine
     if (route) await ctx.route(...route); // a page or a reply made for the case: [url, handler]
@@ -947,7 +964,7 @@ const TESTS = {
         const { page, errors } = await open(browser);
         await page.focus('#stack .panel-grip');
         await page.keyboard.press('ArrowRight');
-        await page.focus('.board-bar button:not([popovertarget])');
+        await page.focus('.board-bar .board-reset');
         await page.keyboard.press('Enter');
         const undo = () => page.evaluate(() => { const b = document.activeElement; return `${b.tagName}:${b.textContent}:${b.hidden}`; });
         assert.equal(await undo(), 'BUTTON:Undo reset:false');
@@ -975,7 +992,7 @@ const TESTS = {
         return errors;
     },
     async 'with scrollbars that take room (Windows), Fit gives a squeezed panel its content, no more and no less'(browser) {
-        const classic = await chromium.launch({ ...LAUNCH, ignoreDefaultArgs: ['--hide-scrollbars'] });
+        const classic = inEdit(await chromium.launch({ ...LAUNCH, ignoreDefaultArgs: ['--hide-scrollbars'] }));
         try {
             const { page, errors } = await open(classic, WIDE, { path: '/financehub.html' });
             const bad = [];
@@ -1972,7 +1989,7 @@ const TESTS = {
     async "Home: the page's Reset takes a box's saves in every tier (a box hidden, or narrowed into its smaller layout), and offers Undo only while it would put something back"(browser) {
         const all = [];
         const saves = (page) => page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith('board:')).sort().map((k) => [k, localStorage.getItem(k)])));
-        const bar = (page) => page.evaluate(() => [...document.querySelectorAll('[data-board-bar="home"] button')].filter((b) => !b.hidden).map((b) => b.textContent).join());
+        const bar = (page) => page.evaluate(() => [...document.querySelectorAll('[data-board-bar="home"] button')].filter((b) => !b.hidden && !b.matches('.board-edit')).map((b) => b.textContent).join());
         const press = async (page, sel) => { await page.evaluate((sel) => [...document.querySelectorAll(`${sel} button`)].find((b) => !b.hidden && /Reset|Undo|↺|↶/.test(b.textContent)).click(), sel); await sleep(700); await steady(page); };
         const custom = (page) => page.evaluate(() => document.querySelector('#lounge .board').hasAttribute('data-custom'));
         // A phone: the Lounge's links a row lower, then the whole box hidden (it has no width now). Reset clears every save, the box shows at
@@ -2026,7 +2043,7 @@ const TESTS = {
         for (const init of [blocked, full]) {
             const { page, errors } = await open(browser, WIDE, { path: '/', init });
             all.push(...errors);
-            const bar = () => page.evaluate(() => [...document.querySelectorAll('[data-board-bar="home"] button')].filter((b) => !b.hidden).map((b) => b.textContent).join());
+            const bar = () => page.evaluate(() => [...document.querySelectorAll('[data-board-bar="home"] button')].filter((b) => !b.hidden && !b.matches('.board-edit')).map((b) => b.textContent).join());
             const press = async () => { await page.evaluate(() => [...document.querySelectorAll('[data-board-bar="home"] button')].find((b) => !b.hidden && /Reset|Undo/.test(b.textContent)).click()); await sleep(700); };
             const box = () => page.evaluate(() => [getComputedStyle(document.querySelector('#lounge .board')).getPropertyValue('--cols').trim(), document.getElementById('lg-meme').hidden]);
             await center(page, 'lounge');
@@ -2369,7 +2386,7 @@ const TESTS = {
         }
         // A touch laptop (a pointer that hovers, and a finger; a page alone can't emulate both): a tap where a block's unseen ✕ sits reaches what's under it
         {
-            const laptop = await chromium.launch({ ...LAUNCH, args: [...LAUNCH.args, '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=2,availablePointerTypes=6'] });
+            const laptop = inEdit(await chromium.launch({ ...LAUNCH, args: [...LAUNCH.args, '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=2,availablePointerTypes=6'] }));
             const { ctx, page, errors } = await open(laptop, { viewport: { width: 1440, height: 900 } }, { path: '/' }); // (hasTouch would report no hover; a CDP touch needs none)
             all.push(...errors);
             const cdp = await ctx.newCDPSession(page);
@@ -2836,7 +2853,7 @@ const TESTS = {
         // With scrollbars that take room (Windows), as the old page had them: a half-width box keeps
         // its two link columns at 965px (Mind-Bending whole there, a few rows taller now), and Beer shows
         // whole in the band a 1366px laptop falls in
-        const classic = await chromium.launch({ ...LAUNCH, ignoreDefaultArgs: ['--hide-scrollbars'] });
+        const classic = inEdit(await chromium.launch({ ...LAUNCH, ignoreDefaultArgs: ['--hide-scrollbars'] }));
         try {
             const { page, errors } = await open(classic, { viewport: { width: 965, height: 800 } }, { path: '/thelounge.html' });
             all.push(...errors);
@@ -2947,12 +2964,80 @@ const TESTS = {
         }
         return all;
     },
+    // ─── Browse and Edit (UI-SPEC § Browse and Edit) ───
+    async 'browse mode: no controls, no drag, no resize, and a collapsed panel still opens'(browser) {
+        const { page, errors } = await open(browser, WIDE, { browse: true });
+        await center(page, 'stack');
+        assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-board-edit')), false);
+        const seen = () => page.evaluate(() => {
+            const vis = (sel) => [...document.querySelectorAll(sel)].filter((n) => { const c = getComputedStyle(n); return c.visibility !== 'hidden' && c.pointerEvents !== 'none' && c.display !== 'none'; }).length;
+            return { tools: vis('.panel-tools'), dots: vis('.panel-dots'), edges: vis('.panel-edge'), grab: vis('.panel-grab'), close: vis('.panel-close'), add: vis('.board-bar > .board-add'),
+                cursor: getComputedStyle(document.querySelector('#stack > .panel-head')).cursor };
+        });
+        assert.deepEqual(await seen(), { tools: 0, dots: 0, edges: 0, grab: 0, close: 0, add: 0, cursor: 'default' });
+        const before = await cells(page, 'stack');
+        await drag(page, '#stack .panel-head', 200, 0);
+        assert.deepEqual(await cells(page, 'stack'), before, 'a drag in browse moves nothing');
+        assert.equal(await saved(page), null);
+        // Collapsed in Edit, then back to browse: ▾ is the one control left, and it opens the panel
+        await page.click('.board-edit');
+        await page.click('#stack .panel-collapse');
+        await sleep(300);
+        await page.click('.board-edit');
+        assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-board-edit')), false);
+        const open1 = await page.evaluate(() => {
+            const vis = (n) => { const c = getComputedStyle(n); return c.visibility !== 'hidden' && c.pointerEvents !== 'none'; };
+            const q = (s) => document.querySelector('#stack > .panel-head ' + s);
+            return { collapse: vis(q('.panel-collapse')), close: vis(q('.panel-close')), grip: vis(q('.panel-grip')), collapsed: document.getElementById('stack').classList.contains('is-collapsed') };
+        });
+        assert.deepEqual(open1, { collapse: true, close: false, grip: false, collapsed: true });
+        await page.click('#stack .panel-collapse');
+        await sleep(300);
+        assert.equal(await page.evaluate(() => document.getElementById('stack').classList.contains('is-collapsed')), false, 'the panel opened in browse');
+        return errors;
+    },
+    async 'Edit layout sets data-board-edit and aria-pressed; Escape leaves, except mid-drag'(browser) {
+        const { page, errors } = await open(browser, WIDE, { browse: true });
+        const state = () => page.evaluate(() => ({ on: document.documentElement.hasAttribute('data-board-edit'), text: document.querySelector('.board-edit').textContent, pressed: document.querySelector('.board-edit').getAttribute('aria-pressed') }));
+        assert.equal(await page.locator('.board-edit').count(), 1, 'one button, on the page board\'s bar');
+        assert.equal(await page.locator('.panel .board-edit').count(), 0);
+        assert.deepEqual(await state(), { on: false, text: 'Edit layout', pressed: 'false' });
+        await page.click('.board-edit');
+        assert.deepEqual(await state(), { on: true, text: 'Done', pressed: 'true' });
+        await page.click('.board-edit');
+        assert.deepEqual(await state(), { on: false, text: 'Edit layout', pressed: 'false' });
+        await page.click('.board-edit');
+        await center(page, 'stack');
+        await drag(page, '#stack .panel-head', 200, 0, { before: () => page.keyboard.press('Escape') });
+        assert.equal((await state()).on, true, 'Escape that cancels a drag leaves Edit on');
+        await page.keyboard.press('Escape');
+        assert.deepEqual(await state(), { on: false, text: 'Edit layout', pressed: 'false' });
+        return errors;
+    },
+    async 'Edit: a headed card\'s [▾] [✕] sit top right, a headless card\'s ✕ top left'(browser) {
+        const { page, errors } = await open(browser);
+        await center(page, 'stack');
+        const box = (sel) => page.evaluate((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; }, sel);
+        const panel = await box('#stack'), col = await box('#stack > .panel-head .panel-collapse'), x = await box('#stack > .panel-head .panel-close');
+        assert.ok(col.l > panel.l + (panel.r - panel.l) / 2 && x.l > col.r - 1, 'collapse then ✕, both on the right');
+        assert.ok(x.r <= panel.r && x.t >= panel.t && x.b <= panel.t + 80, 'inside the head, top right');
+        assert.ok(col.r <= x.l + 1, 'no overlap between the two');
+        const heads = await page.evaluate(() => [...document.querySelectorAll('.panel > .panel-grab')].length);
+        assert.ok(heads > 0, 'the page has a headless card');
+        const both = await page.evaluate(() => {
+            const g = document.querySelector('.panel-media > .panel-grab'), p = g.parentElement, pr = p.getBoundingClientRect(), xr = g.querySelector('.panel-close').getBoundingClientRect(), gr = g.querySelector('.panel-grip').getBoundingClientRect();
+            return { left: xr.left - pr.left, mid: (pr.right - pr.left) / 2, top: xr.top - pr.top, gripBelow: gr.top >= xr.top, id: p.id };
+        });
+        assert.ok(both.left < both.mid && both.top < 24, 'headless ✕ is top-left: ' + JSON.stringify(both));
+        return errors;
+    },
+
 };
 
 (async () => {
     const server = await serve();
     base = `http://127.0.0.1:${server.address().port}`;
-    const browser = await chromium.launch(LAUNCH);
+    const browser = inEdit(await chromium.launch(LAUNCH));
     let failed = 0, ran = 0;
     for (const [name, test] of Object.entries(TESTS)) {
         if (process.env.ONLY && !name.includes(process.env.ONLY)) continue; // ONLY=<part of a name> runs just those

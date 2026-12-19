@@ -9,6 +9,19 @@ const touching = (on) => document.documentElement.toggleAttribute('data-touch', 
 touching(matchMedia('(hover: none)').matches);
 addEventListener('pointerdown', (e) => touching(e.pointerType !== 'mouse'), true);
 addEventListener('pointermove', (e) => e.pointerType === 'mouse' && touching(false), { capture: true, passive: true });
+// Edit mode: one attribute on <html> (data-board-edit) for every board on the page, the nested
+// ones and Finance Hub's slides included. Browse mode shows no controls over the content
+// (board.css); every page board's Edit layout button flips it, and Escape leaves it
+const editing = () => document.documentElement.hasAttribute('data-board-edit');
+const editButtons = new Set();
+function setEdit(on) {
+    document.documentElement.toggleAttribute('data-board-edit', on);
+    editButtons.forEach((b) => { b.textContent = on ? 'Done' : 'Edit layout'; b.setAttribute('aria-pressed', String(on)); });
+}
+// Not while a gesture runs (its own Escape puts the panel back first) or a menu is open (its Escape closes it)
+addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && editing() && !document.querySelector('.board.is-arranging, .board-menu:popover-open')) setEdit(false);
+});
 document.querySelectorAll('.board[data-board]').forEach((board) => {
     const VERSION = 2; // bump when the saved shape changes; older saves are ignored
     const MIN_H = 3;
@@ -397,8 +410,10 @@ document.querySelectorAll('.board[data-board]').forEach((board) => {
     const bar = document.querySelector(`[data-board-bar="${board.dataset.board}"]`) ?? el(tools ? 'span' : 'div');
     const status = el('p', 'sr-only');
     const menu = el('div', 'board-menu');
-    const add = button('');
-    const reset = button('');
+    const add = button('', '', 'board-add');
+    const reset = button('', '', 'board-reset');
+    // One Edit layout button per page board's bar; a board in a panel has none (its panel's tools show with the page's mode)
+    const edit = !tools && button('Edit layout', '', 'board-edit');
     const where = tools && title(host);
     const words = where
         ? { add: ['＋', `Add a block back to ${where}`], reset: ['↺', `Reset ${where}'s blocks`], undo: ['↶', `Undo the reset of ${where}'s blocks`] }
@@ -415,7 +430,12 @@ document.querySelectorAll('.board[data-board]').forEach((board) => {
     add.setAttribute('popovertarget', menu.id);
     ghost.hidden = true;
     bar.classList.add(tools ? 'board-tools' : 'board-bar');
-    bar.append(status, add, reset, menu);
+    if (edit) {
+        edit.setAttribute('aria-pressed', String(editing()));
+        edit.addEventListener('click', () => setEdit(!editing()));
+        editButtons.add(edit);
+    }
+    bar.append(status, ...(edit ? [edit] : []), add, reset, menu);
     if (!bar.isConnected) tools ? tools.prepend(bar) : board.before(bar);
     board.append(ghost);
     const say = (msg) => { status.textContent = msg; };
@@ -527,6 +547,7 @@ document.querySelectorAll('.board[data-board]').forEach((board) => {
     function track(handle, start, hold, where) {
         handle.addEventListener('pointerdown', (e) => {
             dragged = null;
+            if (!editing()) return; // browsing: a press is a click
             // A press on a control inside the handle (the head's ✕, a block's link or toggle), or in a
             // board-in-the-panel's menu, is a click, not a drag
             if (e.button || cols() < 2 || (where && !where(e)) || (e.target !== handle && e.target.closest('button, a, input, label, select, textarea, summary, .board-menu'))) return;
@@ -713,7 +734,7 @@ document.querySelectorAll('.board[data-board]').forEach((board) => {
     function keyed(handle, p, change) {
         handle.addEventListener('keydown', (e) => {
             const d = arrow(e);
-            if (!d || cols() < 2) return;
+            if (!d || cols() < 2 || !editing()) return;
             e.preventDefault();
             const next = copy(layout);
             change(next.get(p), ...d, next);
