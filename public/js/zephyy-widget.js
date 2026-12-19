@@ -6,7 +6,7 @@
  * zephyy-widget receives resolved status & freshness via the 'zephyy-status' event.
  *
  * Usage:
- *   <div class="zephyy-badge-embed"></div>   (add inline-hero for the home hero's variant)
+ *   <div class="zephyy-badge-embed"></div>
  *   <script src="/js/zephyy-widget.js"></script>
  */
 
@@ -33,7 +33,6 @@
   function renderBadge(container, { online: isOnline, data }) {
     const mood = data.mood || 'idle';
     const workingOn = data.workingOn || 'Standing by';
-    const heroVariant = container.classList.contains('inline-hero');
 
     const link = document.createElement('a');
     link.href = '/zephyy'; // absolute, so it holds from a page in any folder
@@ -43,7 +42,6 @@
 
     const badge = document.createElement('span');
     badge.className = 'zephyy-badge';
-    if (heroVariant) badge.classList.add('inline-hero');
 
     const glyphWrap = document.createElement('span');
     glyphWrap.className = 'zephyy-glyph';

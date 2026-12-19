@@ -1,17 +1,24 @@
 /* CTA Popup Box: a <dialog> (shared.css covers the screen with it); the page behind it holds still while it's open, and a
    card taller than the screen (a phone on its side) scrolls from its top */
-.ctaPopup { background: oklch(var(--space-oled) / .5); backdrop-filter: blur(10px); animation: fadeIn 0.3s ease; }
+.ctaPopup { box-sizing: border-box; background: oklch(var(--space-oled) / .5); backdrop-filter: blur(10px); animation: fadeIn 0.3s ease; padding: clamp(1rem, 4dvh, 2.5rem) 1rem; }
 .ctaPopup[open] { display: flex; justify-content: center; align-items: center; align-items: safe center; } /* plain center first, for a browser without safe */
 body:has(> .ctaPopup[open]) { overflow: hidden; }
 @keyframes fadeIn {
     from { opacity: 0; }
     to { opacity: 1; }
 }
-.ctaPopup-content { background: oklch(var(--star-white) / 0.03); backdrop-filter: blur(30px); position: relative;animation: slideUp 0.3s ease; box-shadow: 0 20px 60px oklch(var(--space-oled) / .5);
+.ctaPopup-content {
+    background: oklch(var(--star-white) / 0.03);
+    backdrop-filter: blur(30px);
+    position: relative;
+    animation: slideUp 0.3s ease;
+    box-shadow: 0 20px 60px oklch(var(--space-oled) / .5);
     border: 2px solid oklch(var(--accent-crypto) / 0.3);
     border-radius: 20px;
-    padding: 3rem 2rem;
-    max-width: 500px;
+    padding: 1.85rem 1.75rem 1.5rem;
+    max-width: 560px;
+    max-height: calc(100dvh - 3rem);
+    overflow-y: auto;
     width: 90%;
 }
 @keyframes slideUp {
@@ -27,31 +34,41 @@ body:has(> .ctaPopup[open]) { overflow: hidden; }
 }
 .ctaPopup-close:hover { background: oklch(var(--accent-crypto) / 0.2); transform: rotate(90deg); }
 .ctaPopup-title {
-    font-size: clamp(1.8rem, 5vw, 2.5rem);
-    margin-bottom: 2rem; text-align: center;
+    font-size: clamp(1.35rem, 4vw, 1.85rem);
+    line-height: 1.2;
+    margin-bottom: 1.15rem;
+    padding-inline: 2.25rem; /* keeps it clear of the × button */
+    text-align: center;
     background: linear-gradient(45deg, oklch(var(--accent-crypto)), oklch(var(--accent-taxes)), oklch(var(--accent-finance)));
     -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
 }
-
-.ctaPopup-buttons { display: flex; flex-direction: column;
-    gap: 1rem;
+.ctaPopup-buttons {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.7rem;
 }
-.ctaPopup-btn { cursor: pointer; transition: all 0.3s ease; text-align: left;
-    padding: 1.2rem 2rem;
-    font-size: clamp(1rem, 3vw, 1.2rem);
+.ctaPopup-btn {
+    cursor: pointer; transition: all 0.3s ease; text-align: center;
+    padding: 0.85rem 1.1rem;
+    font-size: clamp(0.92rem, 2.2vw, 1rem);
     background: oklch(var(--accent-crypto) / 0.15);
     border: 2px solid oklch(var(--accent-crypto) / 0.3);
     color: var(--text-main);
-    border-radius: 15px;
+    border-radius: 13px;
     font-weight: 500;
 }
 .ctaPopup-btn:hover {
     background: oklch(var(--accent-crypto) / 0.3);
     border-color: oklch(var(--accent-crypto));
-    transform: translateX(10px);
+    transform: translateY(-2px);
     box-shadow: 0 5px 20px oklch(var(--accent-crypto) / 0.4);
 }
-.ctaPopup-btn:active { transform: translateX(10px) scale(0.98); }
+.ctaPopup-btn:active { transform: translateY(-2px) scale(0.98); }
+
+/* Homepage nav footer spacing (only inside #ctaPopup) */
+@media (max-width: 480px) {
+    .ctaPopup-buttons { grid-template-columns: 1fr; }
+}
 
 /* ─── DISCORD WIDGET MODAL ─── */
 .discord-popup-content { max-width: 680px; max-height: 92dvh; overflow-y: auto; border-color: oklch(var(--accent-discord) / 0.35); }
@@ -499,10 +516,6 @@ button.social-item { cursor: pointer; font: inherit; }
    body, container `box`, so its blocks' content flips with it too), flipping where it did: a box's
    body is 770px across at a 900px window and 468px at 550, the socials card's 776px at 900
    (UI-SPEC § Converting a page) */
-@media (max-width: 900px) {
-    .ctaPopup-content { padding: 2rem 1.5rem; }
-    .ctaPopup-btn { padding: 1rem 1.5rem; }
-}
 @container box (max-width: 776.5px) { .social-container { padding: 1.5rem 0.25rem; } }
 @container box (max-width: 770.5px) {
     .category-tags { width: 100%; }
