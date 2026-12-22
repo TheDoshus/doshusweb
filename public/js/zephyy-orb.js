@@ -715,15 +715,6 @@
         return card;
     }
 
-    function isLegacyProtocolSuggestion(s) {
-        if (!s || typeof s !== 'object') return false;
-        var label = typeof s.label === 'string' ? s.label.trim() : '';
-        var msg = typeof s.message === 'string' ? s.message.trim() : '';
-        return /^(another|video)(\s+meme)?$/i.test(label) ||
-               /^\[MEME(?::(?:random|video|next))?\]$/i.test(msg) ||
-               /^\[[A-Z0-9_:-]+\]$/i.test(msg);
-    }
-
     function normalizeSuggestion(s) {
         if (!s || typeof s !== 'object') return null;
         var label = typeof s.label === 'string' ? s.label.trim() : '';
@@ -802,12 +793,6 @@
 
         chatActionState.setActiveSuggestions(msgKey, row);
         return row;
-    }
-
-    function isFabricatedProtocolMessage(content) {
-        if (typeof content !== 'string') return false;
-        var trimmed = content.trim();
-        return /^\[MEME(?::[^\]]*)?\]$/i.test(trimmed) || /^\[[A-Z_]+(?::[^\]]*)?\]$/i.test(trimmed);
     }
 
     function translateLegacyUserContent(content) {
@@ -1510,8 +1495,6 @@
             disposeChatVideoPlayers: disposeChatVideoPlayers,
             getActiveChatPlayers: function() { return activeChatPlayers; },
             setStashCatalogMap: function(m) { stashCatalogMap = m; },
-            isFabricatedProtocolMessage: isFabricatedProtocolMessage,
-            isLegacyProtocolSuggestion: isLegacyProtocolSuggestion,
             normalizeSuggestion: normalizeSuggestion,
             normalizeStashPath: normalizeStashPath,
             translateLegacyUserContent: translateLegacyUserContent

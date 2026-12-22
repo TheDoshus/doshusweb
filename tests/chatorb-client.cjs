@@ -1562,7 +1562,7 @@ async function testPolishRegressions() {
   // 3. Normalized suggestion chips (natural language requests) & fabricated visitor message avoidance
   {
     const h = buildHarness(orbSource);
-    const { renderSuggestions, isFabricatedProtocolMessage, normalizeSuggestion } = h.win.__zpTest;
+    const { renderSuggestions, normalizeSuggestion } = h.win.__zpTest;
 
     // Normalization transforms legacy/shorthand chips to explicit natural-language requests
     const normAnother = normalizeSuggestion({ label: 'Another', message: '[MEME:random]' });
@@ -1620,12 +1620,6 @@ async function testPolishRegressions() {
     ], 'k_sug_clean');
     assert.ok(cleanRow, 'clean suggestion rendered');
     assert.equal(cleanRow.querySelectorAll('.zp-suggestion-chip').length, 1);
-
-    // Fabricated visitor protocol messages: detected
-    assert.equal(isFabricatedProtocolMessage('[MEME:random]'), true);
-    assert.equal(isFabricatedProtocolMessage('[MEME:video]'), true);
-    assert.equal(isFabricatedProtocolMessage('[THEME:generate]'), true);
-    assert.equal(isFabricatedProtocolMessage('Can you show me a meme?'), false);
 
     // Open panel so incoming messages are appended to transcript
     h.orb.click();
