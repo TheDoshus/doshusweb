@@ -1,0 +1,5 @@
+# Commits `git blame` looks through: each is bun fmt applied to its parent, nothing else. GitHub reads this
+# file by itself; a clone needs: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# 2026-12-22 bun fmt over Zephyy's styles and scripts, scripts/ and tests/ (Doshus's option A)
+c93f65101927383b299c2a45be5b6e6c9284fe5d
