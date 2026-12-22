@@ -29,9 +29,7 @@ function deriveMemeData({ dir = memesDir, descFile = descriptionsFile } = {}) {
         throw new Error(`${descFile}: root must be an object`);
     }
 
-    const authoredItems = Array.isArray(authoredRaw.items)
-        ? authoredRaw.items
-        : (Array.isArray(authoredRaw) ? authoredRaw : null);
+    const authoredItems = Array.isArray(authoredRaw.items) ? authoredRaw.items : Array.isArray(authoredRaw) ? authoredRaw : null;
 
     if (!authoredItems) {
         throw new Error(`${descFile}: items must be an array`);
@@ -69,30 +67,24 @@ function deriveMemeData({ dir = memesDir, descFile = descriptionsFile } = {}) {
     const files = fs.readdirSync(dir);
     files.sort(); // Deterministic sort across OS/filesystems
 
-    const mediaFiles = files.filter(f =>
-        /\.(jpg|jpeg|png|gif|webp|mp4|webm|mov)$/i.test(f)
-    );
+    const mediaFiles = files.filter((f) => /\.(jpg|jpeg|png|gif|webp|mp4|webm|mov)$/i.test(f));
 
     if (mediaFiles.length === 0) {
         throw new Error(`No media files found in ${dir}`);
     }
 
-    const memePaths = mediaFiles.map(file => `/assets/memes/${file}`);
+    const memePaths = mediaFiles.map((file) => `/assets/memes/${file}`);
 
-    const catalogItems = mediaFiles.map(file => {
+    const catalogItems = mediaFiles.map((file) => {
         const relPath = `/assets/memes/${file}`;
         const isVideo = /\.(mp4|webm|mov)$/i.test(file);
         const authored = authoredMap.get(file) || authoredMap.get(relPath);
 
-        const description = (authored && typeof authored.description === 'string')
-            ? authored.description.trim()
-            : '';
-        const tags = (authored && Array.isArray(authored.tags))
-            ? authored.tags.map(t => String(t).trim()).filter(Boolean)
-            : [];
+        const description = authored && typeof authored.description === 'string' ? authored.description.trim() : '';
+        const tags = authored && Array.isArray(authored.tags) ? authored.tags.map((t) => String(t).trim()).filter(Boolean) : [];
         // Reviewed is true only when explicitly reviewed AND non-empty description
         const reviewed = Boolean(authored && authored.reviewed === true && description.length > 0);
-        const captionReview = (authored && authored.captionReview === 'human') ? 'human' : 'unreviewed';
+        const captionReview = authored && authored.captionReview === 'human' ? 'human' : 'unreviewed';
 
         return {
             id: file,
@@ -101,7 +93,7 @@ function deriveMemeData({ dir = memesDir, descFile = descriptionsFile } = {}) {
             description: description,
             tags: tags,
             reviewed: reviewed,
-            captionReview: captionReview
+            captionReview: captionReview,
         };
     });
 
@@ -110,8 +102,8 @@ function deriveMemeData({ dir = memesDir, descFile = descriptionsFile } = {}) {
         memePaths,
         catalog: {
             version: 1,
-            items: catalogItems
-        }
+            items: catalogItems,
+        },
     };
 }
 
@@ -122,7 +114,7 @@ function generate({ dir = memesDir, descFile = descriptionsFile, outList = outpu
     console.log(`✅ Successfully generated ${outList} (${derived.memePaths.length} items)`);
 
     fs.writeFileSync(outCat, JSON.stringify(derived.catalog, null, 2) + '\n');
-    const reviewedCount = derived.catalog.items.filter(item => item.reviewed).length;
+    const reviewedCount = derived.catalog.items.filter((item) => item.reviewed).length;
     console.log(`✅ Successfully generated ${outCat} (${derived.catalog.items.length} items, ${reviewedCount} reviewed)`);
 
     return derived;
@@ -144,5 +136,5 @@ module.exports = {
     catalogFile,
     descriptionsFile,
     deriveMemeData,
-    generate
+    generate,
 };

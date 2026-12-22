@@ -36,12 +36,9 @@ const RENDER = {
     ua() {
         const ua = FACTS.userAgent;
         return ['<dl class="bot-ua">', '    <dt>Most requests</dt>', `    <dd><code>${esc(ua.default)}</code></dd>`]
-            .concat(ua.forms.flatMap((f) => [
-                `    <dt>Requests to ${f.hosts.map(esc).join(' and ')}</dt>`,
-                `    <dd><code>${esc(f.form)}</code></dd>`
-            ]))
+            .concat(ua.forms.flatMap((f) => [`    <dt>Requests to ${f.hosts.map(esc).join(' and ')}</dt>`, `    <dd><code>${esc(f.form)}</code></dd>`]))
             .concat('    <dt>Token to match</dt>', `    <dd><code>${esc(ua.token)}</code></dd>`, '</dl>');
-    }
+    },
 };
 
 for (const page of PAGES) {
@@ -52,7 +49,9 @@ for (const page of PAGES) {
         const [kind, arg] = key.split(':');
         if (!RENDER[kind]) throw new Error(`${page}: unknown crew block "${kind}"`);
         stamped.add(key);
-        const body = RENDER[kind](arg).map((line) => indent + line).join('\n');
+        const body = RENDER[kind](arg)
+            .map((line) => indent + line)
+            .join('\n');
         return `${indent}<!-- crew:${key}:start -->\n${body}\n${indent}<!-- crew:${key}:end -->`;
     });
     if (!stamped.size) throw new Error(`${page}: no crew markers found`);

@@ -16,7 +16,6 @@
         heartbeat: 'Pulse check. Receipts or it did not happen.',
     };
 
-
     let selectedMood = 'calm';
     let moodWasChosen = false;
     let latestStatus = null;
@@ -67,7 +66,9 @@
 
         if (state) {
             state.textContent = detail.online
-                ? (data.mood ? data.mood + '. Signal is live.' : 'Online. Signal is live.')
+                ? data.mood
+                    ? data.mood + '. Signal is live.'
+                    : 'Online. Signal is live.'
                 : 'Offline. The local machine is quiet.';
         }
         if (work) work.textContent = data.workingOn || 'Standing by without pretending that means idle.';
@@ -182,20 +183,27 @@
     function setupSectionNav() {
         const links = Array.from(document.querySelectorAll('.zp-profile-nav-links a'));
         const sections = links
-            .map(function (link) { return document.querySelector(link.getAttribute('href')); })
+            .map(function (link) {
+                return document.querySelector(link.getAttribute('href'));
+            })
             .filter(Boolean);
         if (!sections.length || !('IntersectionObserver' in window)) return;
 
-        const observer = new IntersectionObserver(function (entries) {
-            entries.forEach(function (entry) {
-                if (!entry.isIntersecting) return;
-                links.forEach(function (link) {
-                    link.classList.toggle('active', link.getAttribute('href') === '#' + entry.target.id);
+        const observer = new IntersectionObserver(
+            function (entries) {
+                entries.forEach(function (entry) {
+                    if (!entry.isIntersecting) return;
+                    links.forEach(function (link) {
+                        link.classList.toggle('active', link.getAttribute('href') === '#' + entry.target.id);
+                    });
                 });
-            });
-        }, { rootMargin: '-25% 0px -62% 0px' });
+            },
+            { rootMargin: '-25% 0px -62% 0px' },
+        );
 
-        sections.forEach(function (section) { observer.observe(section); });
+        sections.forEach(function (section) {
+            observer.observe(section);
+        });
     }
 
     // The status page (/zephyy/status): the hero badge, service cards and live heartbeat row,
@@ -205,7 +213,9 @@
         const badge = document.getElementById('st-online-text');
         if (!badge) return;
         // Staleness threshold is defined once in zephyy-live.js (STALE_SEC, exported as window.__zpStaleMs)
-        const el = function (id) { return document.getElementById(id); };
+        const el = function (id) {
+            return document.getElementById(id);
+        };
         const SERVICES = { gateway: 'svc-gateway', orb: 'svc-orb', ws: 'svc-ws', embed: 'svc-embed', aether: 'svc-aether' };
         let latest = null;
         let connected = true;
@@ -214,23 +224,23 @@
             const data = latest.data || {};
             const beat = data.lastHeartbeat;
             const staleMs = window.__zpStaleMs;
-            const isFresh = Boolean(beat && staleMs && (Date.now() - new Date(beat).getTime() < staleMs));
+            const isFresh = Boolean(beat && staleMs && Date.now() - new Date(beat).getTime() < staleMs);
             const online = Boolean(data.online !== false && isFresh);
             const dot = el('st-online-dot');
             if (dot) dot.className = 'st-svc-dot ' + (online ? 'online' : 'offline');
-            badge.textContent = online ? 'ONLINE' : (data.online ? 'STALE' : 'OFFLINE');
+            badge.textContent = online ? 'ONLINE' : data.online ? 'STALE' : 'OFFLINE';
             badge.className = 'st-hero-badge ' + (online ? 'online' : 'off');
             const workingEl = el('st-working-on');
             if (workingEl) {
-                workingEl.textContent = isFresh ? (data.workingOn || '—') : (data.workingOn ? data.workingOn + ' (stale)' : '—');
+                workingEl.textContent = isFresh ? data.workingOn || '—' : data.workingOn ? data.workingOn + ' (stale)' : '—';
             }
             const moodEl = el('st-mood');
             if (moodEl) {
-                moodEl.textContent = isFresh ? (data.mood || '—') : (data.mood ? data.mood + ' (stale)' : '—');
+                moodEl.textContent = isFresh ? data.mood || '—' : data.mood ? data.mood + ' (stale)' : '—';
             }
             const gateway = el('gw-zephyy-status');
             if (gateway) {
-                gateway.textContent = online ? 'online' : (data.online ? 'stale' : 'offline');
+                gateway.textContent = online ? 'online' : data.online ? 'stale' : 'offline';
                 gateway.className = 'st-gw-status ' + (online ? 'online' : 'offline');
             }
             Object.keys(SERVICES).forEach(function (key) {
@@ -242,26 +252,36 @@
                 if (dotEl) dotEl.className = 'st-svc-dot ' + (up ? 'online' : 'offline');
                 const label = card.querySelector('.st-svc-label');
                 if (label) {
-                    label.textContent = up ? (value || 'unknown') : (value === 'active' ? 'stale' : (value || 'unknown'));
+                    label.textContent = up ? value || 'unknown' : value === 'active' ? 'stale' : value || 'unknown';
                     label.className = 'st-svc-label' + (up ? '' : ' off');
                 }
             });
             const updatedEl = el('st-updated-text');
             if (updatedEl) {
                 updatedEl.textContent = !connected
-                    ? (beat ? 'Firebase offline — showing the last reading.' : 'Can\'t reach the live feed — retrying.')
-                    : (beat ? 'Live via Firebase · last beat ' + formatAgo(beat) : 'No heartbeat on record yet.');
+                    ? beat
+                        ? 'Firebase offline — showing the last reading.'
+                        : "Can't reach the live feed — retrying."
+                    : beat
+                      ? 'Live via Firebase · last beat ' + formatAgo(beat)
+                      : 'No heartbeat on record yet.';
             }
             if (!beat) return;
             const when = new Date(beat);
             const lastBeatEl = el('st-last-beat');
             if (lastBeatEl) lastBeatEl.textContent = formatAgo(beat);
             const liveTimeEl = el('st-beat-live-time');
-            if (liveTimeEl) liveTimeEl.textContent = when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' · ' + when.toLocaleDateString([], { month: 'short', day: 'numeric' });
+            if (liveTimeEl)
+                liveTimeEl.textContent =
+                    when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) +
+                    ' · ' +
+                    when.toLocaleDateString([], { month: 'short', day: 'numeric' });
             const liveDetailEl = el('st-beat-live-detail');
             if (liveDetailEl) {
                 const services = data.services || {};
-                const hasInactive = Object.keys(SERVICES).some(function (key) { return services[key] !== 'active'; });
+                const hasInactive = Object.keys(SERVICES).some(function (key) {
+                    return services[key] !== 'active';
+                });
                 if (!isFresh) {
                     liveDetailEl.textContent = 'Heartbeat stale — gateway may be sleeping or restarting.';
                 } else if (data.online === false) {
@@ -274,7 +294,10 @@
             }
         }
         window.__zpApplyStatus = applyStatus;
-        window.addEventListener('zephyy-status', function (event) { latest = event.detail; applyStatus(); });
+        window.addEventListener('zephyy-status', function (event) {
+            latest = event.detail;
+            applyStatus();
+        });
         window.addEventListener('zephyy-connection', function (event) {
             connected = event.detail.connected;
             if (latest) applyStatus();
@@ -283,20 +306,25 @@
             latest = window.__zpLatestStatus;
             applyStatus();
         }
-        setInterval(function () { if (latest) applyStatus(); }, 60000);
+        setInterval(function () {
+            if (latest) applyStatus();
+        }, 60000);
     }
 
     // Subpage titles reveal word by word as they scroll in; screen readers get the whole title
     function setupTitles() {
         const titles = document.querySelectorAll('.zp-sub-title');
         if (prefersReducedMotion || !titles.length || !('IntersectionObserver' in window)) return;
-        const observer = new IntersectionObserver(function (entries) {
-            entries.forEach(function (entry) {
-                if (!entry.isIntersecting) return;
-                entry.target.classList.add('zp-text-motion--visible');
-                observer.unobserve(entry.target);
-            });
-        }, { threshold: 0.35 });
+        const observer = new IntersectionObserver(
+            function (entries) {
+                entries.forEach(function (entry) {
+                    if (!entry.isIntersecting) return;
+                    entry.target.classList.add('zp-text-motion--visible');
+                    observer.unobserve(entry.target);
+                });
+            },
+            { threshold: 0.35 },
+        );
         titles.forEach(function (title) {
             const text = title.textContent.trim();
             if (!text) return;
@@ -328,7 +356,9 @@
         setupTitles();
         setupStatusPage();
         document.querySelectorAll('.zp-sub-nav a').forEach(function (link) {
-            link.addEventListener('click', function () { haptic(6); });
+            link.addEventListener('click', function () {
+                haptic(6);
+            });
         });
     }
 

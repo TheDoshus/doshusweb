@@ -1,4 +1,4 @@
-(function() {
+(function () {
     'use strict';
 
     const wrapper = document.getElementById('sitewide-orb-wrapper');
@@ -44,27 +44,30 @@
 
     // Mobile tap-to-expand logic using capture phase to intercept zephyy-orb.js
     // (gallery-dock is always full-size — its first tap should open the chat)
-    wrapper.addEventListener('click', function(e) {
-        if (window.innerWidth <= 768 && !wrapper.classList.contains('expanded') &&
-            !wrapper.classList.contains('gallery-dock')) {
-            e.preventDefault();
-            e.stopPropagation();
-            window.haptic?.(); // main.js's (the printmon gallery has none)
-            wrapper.classList.remove('auto'); // real tap — let the arrival play
-            wrapper.classList.add('expanded');
-            updateFooterHarmony(); // apply the footer offset before paint, not after
+    wrapper.addEventListener(
+        'click',
+        function (e) {
+            if (window.innerWidth <= 768 && !wrapper.classList.contains('expanded') && !wrapper.classList.contains('gallery-dock')) {
+                e.preventDefault();
+                e.stopPropagation();
+                window.haptic?.(); // main.js's (the printmon gallery has none)
+                wrapper.classList.remove('auto'); // real tap — let the arrival play
+                wrapper.classList.add('expanded');
+                updateFooterHarmony(); // apply the footer offset before paint, not after
 
-            // Allow clicking outside to collapse
-            const outsideClick = function(evt) {
-                if (!wrapper.contains(evt.target)) {
-                    wrapper.classList.remove('expanded', 'auto');
-                    updateFooterHarmony();
-                    document.removeEventListener('click', outsideClick);
-                }
-            };
-            setTimeout(() => document.addEventListener('click', outsideClick), 10);
-        }
-    }, true);
+                // Allow clicking outside to collapse
+                const outsideClick = function (evt) {
+                    if (!wrapper.contains(evt.target)) {
+                        wrapper.classList.remove('expanded', 'auto');
+                        updateFooterHarmony();
+                        document.removeEventListener('click', outsideClick);
+                    }
+                };
+                setTimeout(() => document.addEventListener('click', outsideClick), 10);
+            }
+        },
+        true,
+    );
 
     if (stickyFooter) {
         updateFooterHarmony();

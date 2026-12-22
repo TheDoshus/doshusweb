@@ -17,18 +17,39 @@ const rel = (f) => path.relative(ROOT, f).split(path.sep).join('/');
 // not ours to lint for color.
 const NOT_OURS = /^public\/amazon\/|\/vendor\//;
 // SVGs that carried hex before the lint existed. Shrink this list, never grow it.
-const SVG_BASELINE = new Set([
-    'Citi', 'amex', 'bofa', 'capone', 'chase', 'discordcon', 'discover', 'emailcon',
-    'farcastercon', 'githubcon', 'instagramcon', 'playstationcon', 'popcorncon',
-    'slackcon', 'spotifycon', 'twitchcon', 'youtubecon'
-].map((n) => `public/assets/icons/${n}.svg`).concat('public/assets/images/Equifax_Logo.svg'));
+const SVG_BASELINE = new Set(
+    [
+        'Citi',
+        'amex',
+        'bofa',
+        'capone',
+        'chase',
+        'discordcon',
+        'discover',
+        'emailcon',
+        'farcastercon',
+        'githubcon',
+        'instagramcon',
+        'playstationcon',
+        'popcorncon',
+        'slackcon',
+        'spotifycon',
+        'twitchcon',
+        'youtubecon',
+    ]
+        .map((n) => `public/assets/icons/${n}.svg`)
+        .concat('public/assets/images/Equifax_Logo.svg'),
+);
 
 // Memes over budget before the budget existed (2026-10-17), waiting for bun run memes:convert, each with the bytes it weighs.
 // Shrink this list, never grow it: the check names an entry that's under budget or gone, so it comes off, and one whose
 // bytes changed, so its number follows it down (or the meme goes back)
-const MEME_BASELINE = new Map(Object.entries({
-    'RDT_20260508_224902-noSound.webm': 16488982, 'RDT_20260513_075010-noSound.webm': 21403005,
-}));
+const MEME_BASELINE = new Map(
+    Object.entries({
+        'RDT_20260508_224902-noSound.webm': 16488982,
+        'RDT_20260513_075010-noSound.webm': 21403005,
+    }),
+);
 
 // Broad CSP sources that stay on purpose: widgets need inline styles (Doshus
 // tested dropping it, DOSHUS.md); images load from any https host.
@@ -36,7 +57,7 @@ const CSP_EXCEPTIONS = { 'style-src': ["'unsafe-inline'"], 'img-src': ['data:', 
 
 function walk(dir, out = []) {
     for (const e of readdirSorted(dir, { withFileTypes: true })) {
-        if (['node_modules', '.git', '.claude', '.firebase'].includes(e.name)) continue;  // deps, VCS, agent worktrees, deploy cache
+        if (['node_modules', '.git', '.claude', '.firebase'].includes(e.name)) continue; // deps, VCS, agent worktrees, deploy cache
         const full = path.join(dir, e.name);
         if (e.isDirectory()) walk(full, out);
         else out.push(full);
@@ -50,16 +71,20 @@ const lineOf = (text, index) => text.slice(0, index).split('\n').length;
 // ── color lint ──────────────────────────────────────────────────────────
 const HEX = /#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b/gi;
 const FUNC = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab)\(/gi;
-const NAMED = /(?<![-\w#.])(?:white|black|red|green|blue|yellow|orange|purple|pink|gray|grey|silver|gold|teal|navy|cyan|magenta|lime|maroon|olive|aqua|fuchsia)(?![-\w(])/gi;
+const NAMED =
+    /(?<![-\w#.])(?:white|black|red|green|blue|yellow|orange|purple|pink|gray|grey|silver|gold|teal|navy|cyan|magenta|lime|maroon|olive|aqua|fuchsia)(?![-\w(])/gi;
 // Blank out a match but keep its newlines, so reported line numbers stay true.
 const blank = (m) => m.replace(/[^\n]/g, ' ');
 // A <name> open tag as a browser ends it: at the first '>' outside a quoted value, a quote opening one only after '='
 // (each character read one way only, so a tag left open to the end of the file can't make the search run away)
 const openTag = (name) => `<${name}(?=[\\s/>])(?:=\\s*(?:"[^"]*"|'[^']*')|=(?!\\s*["'])|[^>=])*>`;
 // A page's <name> tags: comments and script bodies blanked (so lines still count), any case, <name-x> not one of them
-const tags = (html, name) => [...html.replace(/<!--[\s\S]*?-->/g, blank)
-    .replace(new RegExp(`(${openTag('script')})([\\s\\S]*?)(?=</script)`, 'gi'), (m, open, body) => open + blank(body))
-    .matchAll(new RegExp(openTag(name), 'gi'))];
+const tags = (html, name) => [
+    ...html
+        .replace(/<!--[\s\S]*?-->/g, blank)
+        .replace(new RegExp(`(${openTag('script')})([\\s\\S]*?)(?=</script)`, 'gi'), (m, open, body) => open + blank(body))
+        .matchAll(new RegExp(openTag(name), 'gi')),
+];
 // A tag's attributes, read in order as a browser does (so a name inside another's quoted value isn't one; a '/' parts
 // them like a space): name → value, '' for a bare one, the first of a repeated name winning
 const attrs = (tag) => {
@@ -69,10 +94,11 @@ const attrs = (tag) => {
     }
     return found;
 };
-const stripCss = (css) => css
-    .replace(/\/\*[\s\S]*?\*\//g, blank)
-    .replace(/(["'])(?:\\.|(?!\1)[^\\\n])*\1/g, blank)
-    .replace(/url\([^)]*\)/gi, blank);
+const stripCss = (css) =>
+    css
+        .replace(/\/\*[\s\S]*?\*\//g, blank)
+        .replace(/(["'])(?:\\.|(?!\1)[^\\\n])*\1/g, blank)
+        .replace(/url\([^)]*\)/gi, blank);
 
 function colorHits(text, offset = 0, named = true) {
     const hits = [];
@@ -141,45 +167,54 @@ function runGenerator(script) {
 }
 
 const CHECKS = {
-    'js syntax': () => byExt('.js', '.cjs', '.mjs').flatMap((f) => {
-        const err = syntaxError(f);
-        return err ? [`${rel(f)}: ${err}`] : [];
-    }),
+    'js syntax': () =>
+        byExt('.js', '.cjs', '.mjs').flatMap((f) => {
+            const err = syntaxError(f);
+            return err ? [`${rel(f)}: ${err}`] : [];
+        }),
     // Bun's own linter, its rules in bunfig.toml: an undefined name, a promise whose failure nobody hears, dead code. It
     // exits non-zero on any finding, on a config it can't read and on a run that finds no files. `--flavor eslint`: without
     // it an .oxlintrc.json in a folder above this repo replaces our rules (~/.openclaw has one)
-    'lint': () => {
+    lint: () => {
         const r = spawnSync('bun', ['lint', '--no-script', '--flavor', 'eslint', '--format', 'unix', '--max-warnings', '0'], { cwd: ROOT, encoding: 'utf8' });
         const out = `${r.stdout ?? ''}${r.stderr ?? r.error.message}`;
         if (out.includes('Script not found "lint"')) return 'this Bun has no linter (1.5 on does)'; // Firebase Studio's is older
         return r.status === 0 ? [] : [`bun lint exited ${r.status ?? r.signal}`, ...out.replaceAll(`${ROOT}${path.sep}`, '').split('\n').filter(Boolean)];
     },
-    'json parses': () => byExt('.json').flatMap((f) => {
-        try { JSON.parse(fs.readFileSync(f, 'utf8')); return []; } catch (e) { return [`${rel(f)}: ${e.message}`]; }
-    }),
-    'css braces balance': () => byExt('.css').flatMap((f) => {
-        const css = stripCss(fs.readFileSync(f, 'utf8'));
-        let depth = 0;
-        for (let i = 0; i < css.length; i++) {
-            if (css[i] === '{') depth++;
-            else if (css[i] === '}' && --depth < 0) return [`${rel(f)}:${lineOf(css, i)}: unmatched }`];
-        }
-        return depth ? [`${rel(f)}: ${depth} unclosed {`] : [];
-    }),
-    'oklch only': () => FILES.flatMap((f) => {
-        const name = rel(f);
-        const ext = path.extname(f);
-        if (NOT_OURS.test(name) || SVG_BASELINE.has(name)) return [];
-        const lint = { '.css': cssHits, '.html': htmlHits, '.svg': htmlHits, '.js': jsHits }[ext];
-        if (!lint || !name.startsWith('public/')) return [];
-        const text = fs.readFileSync(f, 'utf8');
-        return lint(text).map((h) => `${name}:${lineOf(text, h.index)}: ${h.value.trim()}`);
-    }),
+    'json parses': () =>
+        byExt('.json').flatMap((f) => {
+            try {
+                JSON.parse(fs.readFileSync(f, 'utf8'));
+                return [];
+            } catch (e) {
+                return [`${rel(f)}: ${e.message}`];
+            }
+        }),
+    'css braces balance': () =>
+        byExt('.css').flatMap((f) => {
+            const css = stripCss(fs.readFileSync(f, 'utf8'));
+            let depth = 0;
+            for (let i = 0; i < css.length; i++) {
+                if (css[i] === '{') depth++;
+                else if (css[i] === '}' && --depth < 0) return [`${rel(f)}:${lineOf(css, i)}: unmatched }`];
+            }
+            return depth ? [`${rel(f)}: ${depth} unclosed {`] : [];
+        }),
+    'oklch only': () =>
+        FILES.flatMap((f) => {
+            const name = rel(f);
+            const ext = path.extname(f);
+            if (NOT_OURS.test(name) || SVG_BASELINE.has(name)) return [];
+            const lint = { '.css': cssHits, '.html': htmlHits, '.svg': htmlHits, '.js': jsHits }[ext];
+            if (!lint || !name.startsWith('public/')) return [];
+            const text = fs.readFileSync(f, 'utf8');
+            return lint(text).map((h) => `${name}:${lineOf(text, h.index)}: ${h.value.trim()}`);
+        }),
     // Doshus's standard: no unsafe or wildcard sources unless absolutely necessary.
     // Every standing exception is named in CSP_EXCEPTIONS.
     'csp stays strict': () => {
-        const policies = JSON.parse(fs.readFileSync(path.join(ROOT, 'firebase.json'), 'utf8')).hosting
-            .flatMap((t) => t.headers.flatMap((h) => h.headers))
+        const policies = JSON.parse(fs.readFileSync(path.join(ROOT, 'firebase.json'), 'utf8'))
+            .hosting.flatMap((t) => t.headers.flatMap((h) => h.headers))
             .filter((h) => h.key === 'Content-Security-Policy' && h.value.includes("default-src 'none'"))
             .map((h) => h.value);
         const problems = new Set(policies).size > 1 ? ["firebase.json: the hosting targets' strict CSPs differ"] : [];
@@ -192,11 +227,16 @@ const CHECKS = {
             }
         }
         // Inline handlers and javascript: URLs are dead under this CSP: the browser refuses them.
-        return problems.concat(byExt('.html').filter((f) => !NOT_OURS.test(rel(f))).flatMap((f) => {
-            const html = fs.readFileSync(f, 'utf8');
-            return [...html.matchAll(/<[^>]*?\s(on[a-z]+\s*=|(?:href|src|action)\s*=\s*["']\s*javascript:)/gi)]
-                .map((m) => `${rel(f)}:${lineOf(html, m.index)}: ${m[1].trim()}`);
-        }));
+        return problems.concat(
+            byExt('.html')
+                .filter((f) => !NOT_OURS.test(rel(f)))
+                .flatMap((f) => {
+                    const html = fs.readFileSync(f, 'utf8');
+                    return [...html.matchAll(/<[^>]*?\s(on[a-z]+\s*=|(?:href|src|action)\s*=\s*["']\s*javascript:)/gi)].map(
+                        (m) => `${rel(f)}:${lineOf(html, m.index)}: ${m[1].trim()}`,
+                    );
+                }),
+        );
     },
     'csp hashes current': () => runGenerator('update-csp-hashes.js'),
     'zephyy nav stamp': () => runGenerator('sync-zephyy-nav.js'),
@@ -211,10 +251,15 @@ const CHECKS = {
         const css = fs.readFileSync(path.join(ROOT, 'public/css/board.css'), 'utf8');
         // Each tier's grid: every board's, then the window tiers' (a board in a panel gets the same
         // grids from container queries)
-        const grid = (re) => { const m = css.match(re); return m && { cols: +m[1], minCols: +m[2] }; };
-        const at = (w) => new RegExp(`@media \\(max-width: ${w}px\\) \\{\\s*\\.board:not\\(\\.panel \\.board\\) \\{[^}]*--cols:\\s*(\\d+)[^}]*--min-cols:\\s*(\\d+)`);
+        const grid = (re) => {
+            const m = css.match(re);
+            return m && { cols: +m[1], minCols: +m[2] };
+        };
+        const at = (w) =>
+            new RegExp(`@media \\(max-width: ${w}px\\) \\{\\s*\\.board:not\\(\\.panel \\.board\\) \\{[^}]*--cols:\\s*(\\d+)[^}]*--min-cols:\\s*(\\d+)`);
         const tiers = { '': grid(/(?:^|\n)\.board \{[^}]*--cols:\s*(\d+)[^}]*--min-cols:\s*(\d+)/), mid: grid(at(1080)), phone: grid(at(640)) };
-        if (!Object.values(tiers).every(Boolean)) return ['public/css/board.css: a tier grid the board lint reads is gone (.board, and the 1080px and 640px window tiers)'];
+        if (!Object.values(tiers).every(Boolean))
+            return ['public/css/board.css: a tier grid the board lint reads is gone (.board, and the 1080px and 640px window tiers)'];
         const VOID = /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/i;
         const OPTIONAL = /^(p|li|dt|dd|option|optgroup|tr|td|th|thead|tbody|tfoot|colgroup|caption|rt|rp)$/i; // end tag may be left out
         const TAG = /<(\/?)([a-z][\w-]*)((?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*)\s*\/?>/gi;
@@ -230,8 +275,11 @@ const CHECKS = {
                 const line = `${rel(f)}:${lineOf(html, m.index)}`;
                 const board = open.at(-1);
                 // A panel body's content sits in elements: the engine reads its height off theirs
-                if (board?.body && board.body === board.depth && html.slice(board.at, m.index).trim()) problems.push(`${line}: bare text in a panel body (wrap it in an element)`);
-                open.forEach((b) => { b.at = m.index + m[0].length; });
+                if (board?.body && board.body === board.depth && html.slice(board.at, m.index).trim())
+                    problems.push(`${line}: bare text in a panel body (wrap it in an element)`);
+                open.forEach((b) => {
+                    b.at = m.index + m[0].length;
+                });
                 if (close) {
                     // What it closes, with anything open inside it (each board's depth drops by all of them, so an
                     // end tag left out where it may be doesn't skew it); one whose end tag can't be left out is missing
@@ -240,11 +288,17 @@ const CHECKS = {
                     const left = shut.slice(1).filter((t) => !OPTIONAL.test(t));
                     if (open.length && i < 0) problems.push(`${line}: </${tag}> closes nothing open`);
                     if (open.length && left.length) problems.push(`${line}: <${left.join('>, <')}> never closed before </${tag}>`);
-                    open.forEach((b) => { b.depth -= shut.length; });
+                    open.forEach((b) => {
+                        b.depth -= shut.length;
+                    });
                     while (open.at(-1)?.depth <= 0) {
                         // A tier the page lays out itself names every panel's cells, or the engine flows it
                         const done = open.pop();
-                        for (const tier of ['mid', 'phone']) if (done.named[tier] && done.named[tier] < done.count) problems.push(`${done.line}: ${done.named[tier]} of ${done.count} panels have data-${tier}; give every panel its ${tier} cells or none`);
+                        for (const tier of ['mid', 'phone'])
+                            if (done.named[tier] && done.named[tier] < done.count)
+                                problems.push(
+                                    `${done.line}: ${done.named[tier]} of ${done.count} panels have data-${tier}; give every panel its ${tier} cells or none`,
+                                );
                     }
                     if (open.includes(board) && board.depth < board.body) board.body = 0;
                     continue;
@@ -281,7 +335,8 @@ const CHECKS = {
                         continue;
                     }
                     for (const o of board.cells[tier]) {
-                        if (x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h) problems.push(`${line}: ${id} overlaps ${o.id}${tier && ` in the ${tier} tier`}`);
+                        if (x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h)
+                            problems.push(`${line}: ${id} overlaps ${o.id}${tier && ` in the ${tier} tier`}`);
                     }
                     board.cells[tier].push({ id, x, y, w, h });
                 }
@@ -292,42 +347,74 @@ const CHECKS = {
     },
     // The Printmon orb docks are styled by their own sheet; a page with a dock and without it
     // shows the floating site-wide orb instead (the theme pages run under a <base> to doshus.net)
-    'orb docks link their sheet': () => byExt('.html').filter((f) => {
-        const html = fs.readFileSync(f, 'utf8');
-        return /\b(?:printmon|gallery)-dock\b/.test(html) && !html.includes('zephyy-orb-dock.css');
-    }).map((f) => `${rel(f)}: has a Printmon orb dock but no css/zephyy-orb-dock.css`),
+    'orb docks link their sheet': () =>
+        byExt('.html')
+            .filter((f) => {
+                const html = fs.readFileSync(f, 'utf8');
+                return /\b(?:printmon|gallery)-dock\b/.test(html) && !html.includes('zephyy-orb-dock.css');
+            })
+            .map((f) => `${rel(f)}: has a Printmon orb dock but no css/zephyy-orb-dock.css`),
     // A picture in a page's markup carries its file's width and height, so its room is held before it arrives (CSS that
     // sets its width sets height: auto with it). Printmon's pages and the vendored copies are their own
-    'pictures carry their size': () => byExt('.html').filter((f) => /^public\/(?!amazon\/|zephyy\/vendor\/)/.test(rel(f))).flatMap((f) => {
-        const html = fs.readFileSync(f, 'utf8');
-        return tags(html, 'img').map((m) => [m, attrs(m[0])]).filter(([, a]) => !['width', 'height'].every((d) => /^\s*\d+\s*$/.test(a.get(d) ?? '')))
-            .map(([m, a]) => `${rel(f)}:${lineOf(html, m.index)}: <img> with no width and height: ${a.get('src') ?? '?'}`);
-    }),
+    'pictures carry their size': () =>
+        byExt('.html')
+            .filter((f) => /^public\/(?!amazon\/|zephyy\/vendor\/)/.test(rel(f)))
+            .flatMap((f) => {
+                const html = fs.readFileSync(f, 'utf8');
+                return tags(html, 'img')
+                    .map((m) => [m, attrs(m[0])])
+                    .filter(([, a]) => !['width', 'height'].every((d) => /^\s*\d+\s*$/.test(a.get(d) ?? '')))
+                    .map(([m, a]) => `${rel(f)}:${lineOf(html, m.index)}: <img> with no width and height: ${a.get('src') ?? '?'}`);
+            }),
     // A script from another site pinned to a version (name@1.2.3, /1.2.3/) carries its hash (integrity, crossorigin), so a file
     // swapped at that address doesn't run; an unpinned one (Google's tag, CoinGecko's widget) changes by design and can't.
     // Hash a new pin: curl -sS <url> | openssl dgst -sha384 -binary | openssl base64 -A
     // (Scripts a page's own script adds, zephyy-live.js's Firebase SDK, carry their hashes in that code)
-    'pinned scripts carry their hash': () => byExt('.html').filter((f) => /^public\/(?!amazon\/)/.test(rel(f))).flatMap((f) => {
-        const html = fs.readFileSync(f, 'utf8');
-        const pinned = /@\d|[/.-]v?\d+\.\d+\.\d+(?=[/.-]|$)|[?&]v(?:er(?:sion)?)?=\d/i; // in the path or query, not the host
-        const hash = /^sha(?:256-[A-Za-z0-9+/]{43}=|384-[A-Za-z0-9+/]{64}|512-[A-Za-z0-9+/]{86}==)$/;
-        const host = /^(https?:)?\/\/[^/?#]*/i;
-        const hashed = (a) => { const all = (a.get('integrity') ?? '').split(/\s+/).filter(Boolean); return all.length && all.every((h) => hash.test(h)) && a.has('crossorigin'); };
-        return tags(html, 'script').map((m) => [m, attrs(m[0])]).filter(([, a]) => { const src = a.get('src') ?? ''; return host.test(src) && pinned.test(src.replace(host, '')) && !hashed(a); })
-            .map(([m, a]) => `${rel(f)}:${lineOf(html, m.index)}: ${a.get('src')} is pinned to a version but has no integrity hash (and crossorigin)`);
-    }),
+    'pinned scripts carry their hash': () =>
+        byExt('.html')
+            .filter((f) => /^public\/(?!amazon\/)/.test(rel(f)))
+            .flatMap((f) => {
+                const html = fs.readFileSync(f, 'utf8');
+                const pinned = /@\d|[/.-]v?\d+\.\d+\.\d+(?=[/.-]|$)|[?&]v(?:er(?:sion)?)?=\d/i; // in the path or query, not the host
+                const hash = /^sha(?:256-[A-Za-z0-9+/]{43}=|384-[A-Za-z0-9+/]{64}|512-[A-Za-z0-9+/]{86}==)$/;
+                const host = /^(https?:)?\/\/[^/?#]*/i;
+                const hashed = (a) => {
+                    const all = (a.get('integrity') ?? '').split(/\s+/).filter(Boolean);
+                    return all.length && all.every((h) => hash.test(h)) && a.has('crossorigin');
+                };
+                return tags(html, 'script')
+                    .map((m) => [m, attrs(m[0])])
+                    .filter(([, a]) => {
+                        const src = a.get('src') ?? '';
+                        return host.test(src) && pinned.test(src.replace(host, '')) && !hashed(a);
+                    })
+                    .map(([m, a]) => `${rel(f)}:${lineOf(html, m.index)}: ${a.get('src')} is pinned to a version but has no integrity hash (and crossorigin)`);
+            }),
     // Every meme within its budget (scripts/lib/meme-budget.js), so a heavy one can't ship unshrunk
     'memes stay lean': () => {
-        const dir = 'public/assets/memes', mb = (n) => (n / 1e6).toFixed(1);
+        const dir = 'public/assets/memes',
+            mb = (n) => (n / 1e6).toFixed(1);
         const files = readdirSorted(path.join(ROOT, dir)).filter((f) => f !== 'meme-list.json' && f !== 'meme-catalog.json');
-        const over = files.filter((f) => !f.endsWith('.part')).map((f) => {
-            const size = fs.statSync(path.join(ROOT, dir, f)).size, budget = MEME_BUDGET.VIDEO.test(f) ? MEME_BUDGET.video : MEME_BUDGET.image;
-            return { f, size, budget };
-        }).filter((m) => m.size > m.budget);
-        return over.filter((m) => !MEME_BASELINE.has(m.f) || m.size !== MEME_BASELINE.get(m.f)).map((m) => MEME_BASELINE.has(m.f)
-            ? `${dir}/${m.f}: ${m.size} bytes, MEME_BASELINE has ${MEME_BASELINE.get(m.f)}: ${m.size < MEME_BASELINE.get(m.f) ? 'set it to the new size' : 'it may not grow'}`
-            : `${dir}/${m.f}: ${mb(m.size)} MB, over its ${mb(m.budget)} MB budget: ${/\.webp$/i.test(m.f) ? 'shrink it by hand (memes:convert makes WebPs, it doesn\'t take them)' : `bun run memes:convert ${m.f}`}`)
-            .concat([...MEME_BASELINE.keys()].filter((f) => !over.some((m) => m.f === f)).map((f) => `MEME_BASELINE lists ${f}, which is in budget or gone: take it off`))
+        const over = files
+            .filter((f) => !f.endsWith('.part'))
+            .map((f) => {
+                const size = fs.statSync(path.join(ROOT, dir, f)).size,
+                    budget = MEME_BUDGET.VIDEO.test(f) ? MEME_BUDGET.video : MEME_BUDGET.image;
+                return { f, size, budget };
+            })
+            .filter((m) => m.size > m.budget);
+        return over
+            .filter((m) => !MEME_BASELINE.has(m.f) || m.size !== MEME_BASELINE.get(m.f))
+            .map((m) =>
+                MEME_BASELINE.has(m.f)
+                    ? `${dir}/${m.f}: ${m.size} bytes, MEME_BASELINE has ${MEME_BASELINE.get(m.f)}: ${m.size < MEME_BASELINE.get(m.f) ? 'set it to the new size' : 'it may not grow'}`
+                    : `${dir}/${m.f}: ${mb(m.size)} MB, over its ${mb(m.budget)} MB budget: ${/\.webp$/i.test(m.f) ? "shrink it by hand (memes:convert makes WebPs, it doesn't take them)" : `bun run memes:convert ${m.f}`}`,
+            )
+            .concat(
+                [...MEME_BASELINE.keys()]
+                    .filter((f) => !over.some((m) => m.f === f))
+                    .map((f) => `MEME_BASELINE lists ${f}, which is in budget or gone: take it off`),
+            )
             .concat(files.filter((f) => f.endsWith('.part')).map((f) => `${dir}/${f}: left by an interrupted memes:convert --apply: delete it`));
     },
     // Catalog matches schema, real media files, and carries no-cache header in firebase.json
@@ -341,7 +428,7 @@ const CHECKS = {
         try {
             expected = deriveMemeData({
                 dir: path.join(ROOT, 'public/assets/memes'),
-                descFile: path.join(ROOT, 'data/meme-descriptions.json')
+                descFile: path.join(ROOT, 'data/meme-descriptions.json'),
             });
         } catch (e) {
             return ['failed deriving meme catalog from source media and authored descriptions: ' + e.message];
@@ -371,19 +458,27 @@ const CHECKS = {
 
         const fb = JSON.parse(fs.readFileSync(path.join(ROOT, 'firebase.json'), 'utf8'));
         const headers = (fb.hosting || []).flatMap((h) => h.headers || []);
-        const hasNoCache = headers.some((h) => h.source === '/assets/memes/meme-catalog.json' && (h.headers || []).some((hdr) => hdr.key === 'Cache-Control' && hdr.value === 'no-cache'));
+        const hasNoCache = headers.some(
+            (h) => h.source === '/assets/memes/meme-catalog.json' && (h.headers || []).some((hdr) => hdr.key === 'Cache-Control' && hdr.value === 'no-cache'),
+        );
         if (!hasNoCache) problems.push('firebase.json: /assets/memes/meme-catalog.json lacks Cache-Control: no-cache header');
 
         return problems;
     },
     // Every public page is in the sitemap, and every sitemap URL is a page.
     'sitemap matches pages': () => {
-        const listed = new Set([...fs.readFileSync(path.join(ROOT, 'public/sitemap.xml'), 'utf8')
-            .matchAll(/<loc>https:\/\/doshus\.net\/([^<]*)<\/loc>/g)].map((m) => m[1]));
-        const pages = new Set(byExt('.html').map(rel)
-            .filter((f) => /^public\/(?!404\.)[^/]+\.html$|^public\/zephyy\/[^/]+\/index\.html$/.test(f))
-            .map((f) => f.replace(/^public\/|(index)?\.html$|\/index\.html$/g, '')));
-        return [...pages].filter((p) => !listed.has(p)).map((p) => `missing from sitemap: /${p}`)
+        const listed = new Set(
+            [...fs.readFileSync(path.join(ROOT, 'public/sitemap.xml'), 'utf8').matchAll(/<loc>https:\/\/doshus\.net\/([^<]*)<\/loc>/g)].map((m) => m[1]),
+        );
+        const pages = new Set(
+            byExt('.html')
+                .map(rel)
+                .filter((f) => /^public\/(?!404\.)[^/]+\.html$|^public\/zephyy\/[^/]+\/index\.html$/.test(f))
+                .map((f) => f.replace(/^public\/|(index)?\.html$|\/index\.html$/g, '')),
+        );
+        return [...pages]
+            .filter((p) => !listed.has(p))
+            .map((p) => `missing from sitemap: /${p}`)
             .concat([...listed].filter((p) => !pages.has(p)).map((p) => `sitemap lists no page: /${p}`));
     },
     // RFC 9116: a way to reach Doshus, one Expires (past it, scanners treat the file as stale) and its own
@@ -392,25 +487,41 @@ const CHECKS = {
         const file = 'public/.well-known/security.txt';
         const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
         const field = (k) => [...text.matchAll(new RegExp(`^${k}:[ \\t]*(\\S+)[ \\t]*$`, 'gim'))].map((m) => m[1]);
-        const contact = field('Contact'), expires = field('Expires'), canonical = field('Canonical');
+        const contact = field('Contact'),
+            expires = field('Expires'),
+            canonical = field('Canonical');
         // RFC 3339 date-time with its zone, as the RFC requires (Date.parse would take a bare date too)
         const days = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/i.test(expires[0]) ? (Date.parse(expires[0]) - Date.now()) / 864e5 : NaN;
         return [
-            ...!contact.length ? ['no Contact'] : contact.filter((c) => !/^(mailto|https|tel):/.test(c)).map((c) => `Contact ${c} isn't a mailto:, https: or tel: URI`),
-            ...expires.length !== 1 ? [`${expires.length} Expires fields, not one`] : !(days > 30) ? [`Expires ${expires[0]} is ${Number.isNaN(days) ? 'not an RFC 3339 date-time with its zone' : `${Math.round(days)} days out`}: renew it, to under a year ahead`]
-                : days >= 365 ? [`Expires ${expires[0]} is a year or more out (RFC 9116 asks for under one)`] : [],
+            ...(!contact.length
+                ? ['no Contact']
+                : contact.filter((c) => !/^(mailto|https|tel):/.test(c)).map((c) => `Contact ${c} isn't a mailto:, https: or tel: URI`)),
+            ...(expires.length !== 1
+                ? [`${expires.length} Expires fields, not one`]
+                : !(days > 30)
+                  ? [
+                        `Expires ${expires[0]} is ${Number.isNaN(days) ? 'not an RFC 3339 date-time with its zone' : `${Math.round(days)} days out`}: renew it, to under a year ahead`,
+                    ]
+                  : days >= 365
+                    ? [`Expires ${expires[0]} is a year or more out (RFC 9116 asks for under one)`]
+                    : []),
             // doshus.net is the one public host (zephyy.doshus.net retired 2026-10-24: it never resolved)
             ...['https://doshus.net/.well-known/security.txt'].filter((u) => !canonical.includes(u)).map((u) => `no Canonical: ${u}`),
         ].map((p) => `${file}: ${p}`);
-    }
+    },
 };
 
 function runAllChecks() {
-    let count = 0, blind = 0;
+    let count = 0,
+        blind = 0;
     for (const [name, run] of Object.entries(CHECKS)) {
         const problems = run();
         // A check that couldn't look returns why, as a string: never a PASS, and no reason to stop a deploy
-        if (typeof problems === 'string') { blind++; console.log(`UNKNOWN  ${name}: ${problems}`); continue; }
+        if (typeof problems === 'string') {
+            blind++;
+            console.log(`UNKNOWN  ${name}: ${problems}`);
+            continue;
+        }
         console.log(`${problems.length ? 'FAIL' : 'PASS'}  ${name}`);
         for (const p of problems) console.log(`      ${p}`);
         if (problems.length) count++;

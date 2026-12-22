@@ -1,4 +1,6 @@
-:root { --accent: var(--brand-green); }
+:root {
+    --accent: var(--brand-green);
+}
 
 /* ── Gate detail cards ── */
 .qa-gate-flow {
@@ -17,7 +19,9 @@
     padding: 1.4rem;
     transition: border-color 0.3s;
 }
-.qa-gate-card:hover { border-color: oklch(var(--brand-green) / 0.35); }
+.qa-gate-card:hover {
+    border-color: oklch(var(--brand-green) / 0.35);
+}
 .qa-gate-arrow {
     display: flex;
     align-items: center;
@@ -27,10 +31,18 @@
     flex-shrink: 0;
 }
 @media (max-width: 700px) {
-    .qa-gate-flow { flex-direction: column; }
-    .qa-gate-arrow { display: none; }
+    .qa-gate-flow {
+        flex-direction: column;
+    }
+    .qa-gate-arrow {
+        display: none;
+    }
 }
-.qa-gate-icon { font-size: 1.8rem; display: block; margin-bottom: 0.5rem; }
+.qa-gate-icon {
+    font-size: 1.8rem;
+    display: block;
+    margin-bottom: 0.5rem;
+}
 .qa-gate-name {
     font-family: var(--font-mono);
     font-size: 0.9rem;
@@ -51,7 +63,12 @@
 }
 
 /* ── Severity legend ── */
-.sev-grid { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 1rem; }
+.sev-grid {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-top: 1rem;
+}
 .sev-item {
     display: flex;
     align-items: center;
@@ -63,15 +80,39 @@
     flex: 1;
     min-width: 160px;
 }
-.sev-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
-.sev-dot.red    { background: oklch(65% 0.28 20); box-shadow: 0 0 8px oklch(65% 0.28 20 / 0.5); }
-.sev-dot.yellow { background: oklch(var(--brand-gold)); }
-.sev-dot.blue   { background: oklch(var(--brand-blue)); }
-.sev-label { font-size: 0.8rem; font-weight: 600; color: var(--text-main); }
-.sev-desc  { font-size: 0.75rem; color: var(--text-muted); }
+.sev-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+.sev-dot.red {
+    background: oklch(65% 0.28 20);
+    box-shadow: 0 0 8px oklch(65% 0.28 20 / 0.5);
+}
+.sev-dot.yellow {
+    background: oklch(var(--brand-gold));
+}
+.sev-dot.blue {
+    background: oklch(var(--brand-blue));
+}
+.sev-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-main);
+}
+.sev-desc {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
 
 /* ── Rules list ── */
-.rule-list { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 1rem; }
+.rule-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-top: 1rem;
+}
 .rule-item {
     display: flex;
     gap: 0.8rem;
@@ -80,7 +121,9 @@
     border-bottom: 1px solid oklch(var(--star-white) / 0.04);
     font-size: 0.85rem;
 }
-.rule-item:last-child { border-bottom: none; }
+.rule-item:last-child {
+    border-bottom: none;
+}
 .rule-tag {
     font-family: var(--font-mono);
     font-size: 0.65rem;
@@ -92,4 +135,8 @@
     flex-shrink: 0;
     margin-top: 2px;
 }
-.rule-text { color: var(--text-main); opacity: 0.85; line-height: 1.5; }
+.rule-text {
+    color: var(--text-main);
+    opacity: 0.85;
+    line-height: 1.5;
+}

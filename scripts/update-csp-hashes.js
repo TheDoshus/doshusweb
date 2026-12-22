@@ -58,7 +58,10 @@ function collectHashes() {
 
 function syncScriptSrc(policy, hashTokens) {
     return policy.replace(/script-src[^;]*/, (directive) => {
-        const kept = directive.trim().split(/\s+/).filter((t) => !t.startsWith("'sha256-"));
+        const kept = directive
+            .trim()
+            .split(/\s+/)
+            .filter((t) => !t.startsWith("'sha256-"));
         const selfIdx = kept.indexOf("'self'");
         kept.splice(selfIdx >= 0 ? selfIdx + 1 : 1, 0, ...hashTokens);
         return kept.join(' ');
@@ -73,19 +76,16 @@ function main() {
 
     const source = fs.readFileSync(FIREBASE_JSON, 'utf8');
     let updated = 0;
-    const raw = source.replace(
-        /("key":\s*"(Content-Security-Policy(?:-Report-Only)?)",\s*"value":\s*")([^"]+)(")/g,
-        (m, pre, key, value, post) => {
-            const isReportOnly = key.endsWith('Report-Only');
-            const hasHashes = value.includes("'sha256-");
-            // Leave permissive policies (amazon quarantine) and the live CSP alone
-            // until it opts in by carrying hashes itself.
-            if (!value.includes("default-src 'none'")) return m;
-            if (!isReportOnly && !hasHashes) return m;
-            updated++;
-            return pre + syncScriptSrc(value, tokens) + post;
-        }
-    );
+    const raw = source.replace(/("key":\s*"(Content-Security-Policy(?:-Report-Only)?)",\s*"value":\s*")([^"]+)(")/g, (m, pre, key, value, post) => {
+        const isReportOnly = key.endsWith('Report-Only');
+        const hasHashes = value.includes("'sha256-");
+        // Leave permissive policies (amazon quarantine) and the live CSP alone
+        // until it opts in by carrying hashes itself.
+        if (!value.includes("default-src 'none'")) return m;
+        if (!isReportOnly && !hasHashes) return m;
+        updated++;
+        return pre + syncScriptSrc(value, tokens) + post;
+    });
     JSON.parse(raw); // sanity: still valid JSON before anything is written
     console.log(`Checked ${updated} CSP header(s) in firebase.json`);
     writeIfChanged(FIREBASE_JSON, source, raw);

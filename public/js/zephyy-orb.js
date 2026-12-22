@@ -31,20 +31,30 @@
        badge (zephyy-widget.js) and her profile (zephyy-pages.js). Three rings spin at their own speeds
        around a pulsing center; zephyy-orb.css colors and moves them. Each copy gets its own
        gradient id: a page draws several, and a url(#id) into a hidden copy paints nothing */
-    const WHORL = { // per ring (outer, mid, inner): stroke width, opacity, dot radius; then the center's radius
+    const WHORL = {
+        // per ring (outer, mid, inner): stroke width, opacity, dot radius; then the center's radius
         fine: { w: [1, 1.2, 1.35], o: [0.55, 0.78, 0.95], dot: [1, 0.85, 0.75], center: 2, ring: 0.45 },
         bold: { w: [3.2, 3.4, 3.8], o: [0.85, 0.9, 0.98], dot: [2, 1.8, 1.6], center: 3.6, ring: 0.8 },
     };
-    const RINGS = [['outer', 'M 32 9 A 23 23 0 1 1 12 44', 32, 9], ['mid', 'M 45 40 A 15 15 0 1 1 32 17', 45, 40], ['inner', 'M 25 36 A 8 8 0 1 1 39 36', 25, 36]];
+    const RINGS = [
+        ['outer', 'M 32 9 A 23 23 0 1 1 12 44', 32, 9],
+        ['mid', 'M 45 40 A 15 15 0 1 1 32 17', 45, 40],
+        ['inner', 'M 25 36 A 8 8 0 1 1 39 36', 25, 36],
+    ];
     let whorls = 0;
     window.zephyyWhorl = function (bold) {
         const v = WHORL[bold ? 'bold' : 'fine'];
-        const id = 'zp-whorl-' + (++whorls);
-        return `<svg class="whorl${bold ? ' whorl-bold' : ''}" viewBox="0 0 64 64" fill="none" aria-hidden="true">`
-            + `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0"/><stop offset="0.55"/><stop offset="1"/></linearGradient></defs>`
-            + `<circle class="whorl-ring" cx="32" cy="32" r="29" stroke-width="${v.ring}"/>`
-            + RINGS.map(([name, d, x, y], i) => `<g class="whorl-${name}"><path d="${d}" stroke="url(#${id})" stroke-width="${v.w[i]}" stroke-linecap="round" opacity="${v.o[i]}"/><circle cx="${x}" cy="${y}" r="${v.dot[i]}"/></g>`).join('')
-            + `<circle class="whorl-center" cx="32" cy="32" r="${v.center}"/></svg>`;
+        const id = 'zp-whorl-' + ++whorls;
+        return (
+            `<svg class="whorl${bold ? ' whorl-bold' : ''}" viewBox="0 0 64 64" fill="none" aria-hidden="true">` +
+            `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0"/><stop offset="0.55"/><stop offset="1"/></linearGradient></defs>` +
+            `<circle class="whorl-ring" cx="32" cy="32" r="29" stroke-width="${v.ring}"/>` +
+            RINGS.map(
+                ([name, d, x, y], i) =>
+                    `<g class="whorl-${name}"><path d="${d}" stroke="url(#${id})" stroke-width="${v.w[i]}" stroke-linecap="round" opacity="${v.o[i]}"/><circle cx="${x}" cy="${y}" r="${v.dot[i]}"/></g>`,
+            ).join('') +
+            `<circle class="whorl-center" cx="32" cy="32" r="${v.center}"/></svg>`
+        );
     };
     if (orb && !orb.querySelector('.zp-orb-glyph')) {
         const orbGlyph = document.createElement('span');
@@ -60,21 +70,21 @@
        returning-but-new visitors don't get the exact same open every time.
        Repaint removes the welcome once a real conversation exists; a fresh session puts it back. ── */
     const welcomeMsg = document.getElementById('zp-welcome-msg');
-    (function(welcome) {
+    (function (welcome) {
         if (!welcome) return;
         var intros = [
             "Hey there! ⚡ I'm Zephyy — Doshus's celestial co-pilot. What are we exploring today?",
             "Welcome in! ⚡ I'm Zephyy. Ask me about the site, tools, money myths, or grab a theme or meme.",
             "*materializes from the starfield* ✨ Zephyy here. Doshus's co-pilot and resident guide. What can I help you find?",
-            "Hey hey! ⚡ Zephyy here — celestial co-pilot and navigator. What would you like to dive into?",
-            "Yo! 🌌 Zephyy in the orbit. Looking for tools, finance breakdowns, or just exploring?"
+            'Hey hey! ⚡ Zephyy here — celestial co-pilot and navigator. What would you like to dive into?',
+            'Yo! 🌌 Zephyy in the orbit. Looking for tools, finance breakdowns, or just exploring?',
         ];
         welcome.textContent = intros[Math.floor(Math.random() * intros.length)];
     })(welcomeMsg);
 
     /* ── Header name → profile link (JS so all 10 stamped pages get it
        without markup surgery) ── */
-    (function() {
+    (function () {
         var nameEl = document.querySelector('.zp-chat-name');
         if (!nameEl || nameEl.closest('a')) return;
         var link = document.createElement('a');
@@ -109,15 +119,21 @@
                 offlineBanner = document.createElement('div');
                 offlineBanner.className = 'zp-chat-msg zp-chat-msg-bot';
                 offlineBanner.id = 'zp-offline-banner';
-                offlineBanner.textContent = '😴 Zephyy is recharging right now — you can still leave a message, she\'ll reply when she\'s back.';
+                offlineBanner.textContent = "😴 Zephyy is recharging right now — you can still leave a message, she'll reply when she's back.";
                 messagesEl.insertBefore(offlineBanner, messagesEl.firstChild);
             }
-            if (inputEl) { inputEl.disabled = false; inputEl.placeholder = 'Leave Zephyy a message...'; }
+            if (inputEl) {
+                inputEl.disabled = false;
+                inputEl.placeholder = 'Leave Zephyy a message...';
+            }
             if (sendBtn) sendBtn.disabled = false;
         } else {
             if (offlineBanner) offlineBanner.remove();
             offlineNoteShown = false;
-            if (inputEl) { inputEl.disabled = false; inputEl.placeholder = 'Message Zephyy...'; }
+            if (inputEl) {
+                inputEl.disabled = false;
+                inputEl.placeholder = 'Message Zephyy...';
+            }
             if (sendBtn) sendBtn.disabled = false;
         }
     }
@@ -143,14 +159,16 @@
             window.haptic?.(6);
             orb.classList.remove('unread');
             /* Ensure starters show even if loadMessages hasn't fired yet */
-            setTimeout(function() { showStarters(); }, 600);
+            setTimeout(function () {
+                showStarters();
+            }, 600);
             /* Focus input once the open transition settles */
-            setTimeout(function() {
+            setTimeout(function () {
                 if (inputEl && !inputEl.disabled) inputEl.focus();
             }, 350);
         } else {
             if (typeof chatActionState !== 'undefined') chatActionState.disposeTimer();
-            activeChatPlayers.forEach(function(player) {
+            activeChatPlayers.forEach(function (player) {
                 try {
                     if (player && typeof player.pause === 'function' && !player.isDisposed() && !player.paused()) {
                         player.pause();
@@ -163,11 +181,7 @@
 
     function escapeHtml(s) {
         // Safe for both text content and double-quoted attribute values.
-        return String(s)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;');
+        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
 
     /* ── Safe media parsing for chat messages ── */
@@ -184,16 +198,22 @@
         // Queries and fragments are opaque provider data, not path components.
         // eslint-disable-next-line no-control-regex -- refused on purpose
         if (absolute && /[@\\\u0000-\u0020]/.test(absolute[1])) return null;
-        var rawPath = absolute ? (absolute[2] || '/') : value.split(/[?#]/)[0];
+        var rawPath = absolute ? absolute[2] || '/' : value.split(/[?#]/)[0];
         if (/%(?:2f|5c)/i.test(rawPath)) return null;
         var probe;
-        try { probe = decodeURIComponent(rawPath); } catch (e) { return null; }
+        try {
+            probe = decodeURIComponent(rawPath);
+        } catch (e) {
+            return null;
+        }
         // Decode only nested path-control escapes. A literal percent in a valid
         // encoded filename must not be fed to decodeURIComponent a second time.
         for (var depth = 0; depth < 5; depth++) {
             // eslint-disable-next-line no-control-regex -- refused on purpose
             if (/[\\\u0000-\u001f\u007f]/.test(probe) || /(^|\/)\.{1,2}(\/|$)/.test(probe) || /%(?:2f|5c)/i.test(probe)) return null;
-            var next = probe.replace(/%(25|2e)/gi, function(_, hex) { return String.fromCharCode(parseInt(hex, 16)); });
+            var next = probe.replace(/%(25|2e)/gi, function (_, hex) {
+                return String.fromCharCode(parseInt(hex, 16));
+            });
             if (next === probe) break;
             if (depth === 4) return null;
             probe = next;
@@ -201,21 +221,29 @@
         var parsed, currentOrigin;
         try {
             var location = typeof window !== 'undefined' && window.location;
-            var base = location && location.href || 'https://doshus.net/';
+            var base = (location && location.href) || 'https://doshus.net/';
             parsed = new URL(value, base);
-            currentOrigin = location && location.origin || new URL(base).origin;
-        } catch (e) { return null; }
+            currentOrigin = (location && location.origin) || new URL(base).origin;
+        } catch (e) {
+            return null;
+        }
         if (!/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password) return null;
         var canonical = parsed.hostname === 'doshus.net' || parsed.hostname === 'www.doshus.net';
         var trusted = parsed.origin === currentOrigin || (canonical && parsed.port === '');
         if (canonical && !trusted) return null;
         if (trusted && parsed.pathname.startsWith('/assets/memes/')) {
             var filename;
-            try { filename = decodeURIComponent(parsed.pathname.slice('/assets/memes/'.length)); } catch (e) { return null; }
+            try {
+                filename = decodeURIComponent(parsed.pathname.slice('/assets/memes/'.length));
+            } catch (e) {
+                return null;
+            }
             if (!filename || /[/\\]/.test(filename)) return null;
             var video = /\.(mp4|webm|mov)$/i.test(filename);
             if (!video && !/\.(jpe?g|png|gif|webp)$/i.test(filename)) return null;
-            var encoded = encodeURIComponent(filename).replace(/[!'()*]/g, function(ch) { return '%' + ch.charCodeAt(0).toString(16).toUpperCase(); });
+            var encoded = encodeURIComponent(filename).replace(/[!'()*]/g, function (ch) {
+                return '%' + ch.charCodeAt(0).toString(16).toUpperCase();
+            });
             return { isStash: true, type: video ? 'video' : 'image', url: '/assets/memes/' + encoded };
         }
         if (!absolute) return null;
@@ -232,69 +260,89 @@
         var i = 0;
         // 0. Markdown media: ![alt](url) → placeholder (must go before links)
         // Accepts https://, data:image/, and /assets/memes/ paths (with balanced parens support)
-        text = text.replace(/!\[([^\]]*)\]\(((?:https?:\/\/|data:image\/|\/assets\/memes\/)(?:[^\s()]+|\([^\s()]+\))+)\)/g, function(m, alt, url) {
+        text = text.replace(/!\[([^\]]*)\]\(((?:https?:\/\/|data:image\/|\/assets\/memes\/)(?:[^\s()]+|\([^\s()]+\))+)\)/g, function (m, alt, url) {
             var media = parseMediaUrl(url);
             if (!media) return m; // rejected/unsafe media left as raw text
-            var ph = '\x00MEDIA' + (i++) + '\x00';
+            var ph = '\x00MEDIA' + i++ + '\x00';
             mediaPlaceholders.push({ ph: ph, alt: alt, url: media.url, isStash: media.isStash, mediaType: media.type });
             return ph;
         });
         // 1. Markdown links: [text](url) → placeholder
-        text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, function(m, label, url) {
-            var ph = '\x00LINK' + (i++) + '\x00';
+        text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, function (m, label, url) {
+            var ph = '\x00LINK' + i++ + '\x00';
             placeholders.push({ ph: ph, label: label, url: url });
             return ph;
         });
         // 2. Bare URLs → placeholder
-        text = text.replace(/(https?:\/\/[^\s<>]+)/g, function(m, url) {
+        text = text.replace(/(https?:\/\/[^\s<>]+)/g, function (m, url) {
             // Don't double-link URLs that were already inside markdown links
             if (url.charAt(url.length - 1) !== m.charAt(m.length - 1)) return m;
-            var ph = '\x00LINK' + (i++) + '\x00';
+            var ph = '\x00LINK' + i++ + '\x00';
             placeholders.push({ ph: ph, label: url, url: url });
             return ph;
         });
         // 3. HTML-escape remaining text
         text = escapeHtml(text);
         // 4. Restore media from placeholders
-        mediaPlaceholders.forEach(function(p) {
+        mediaPlaceholders.forEach(function (p) {
             var url = escapeHtml(p.url);
             var alt = escapeHtml(p.alt);
-            var id = 'zpli' + (i++);
+            var id = 'zpli' + i++;
             var html;
             if (p.isStash && p.mediaType === 'video') {
                 html =
-                    '<figure class="zp-chat-img-card zp-chat-video-card zp-chat-stash-card" data-stash-url="' + url + '">' +
-                        '<video controls playsinline preload="metadata" class="video-js zp-chat-video zp-chat-stash-video" src="' + url + '" aria-label="Doshus.NET meme stash video">' +
-                        '</video>' +
-                        '<figcaption class="zp-chat-img-meta zp-chat-stash-meta">' +
-                            '<span>Doshus.NET Meme Stash</span>' +
-                        '</figcaption>' +
+                    '<figure class="zp-chat-img-card zp-chat-video-card zp-chat-stash-card" data-stash-url="' +
+                    url +
+                    '">' +
+                    '<video controls playsinline preload="metadata" class="video-js zp-chat-video zp-chat-stash-video" src="' +
+                    url +
+                    '" aria-label="Doshus.NET meme stash video">' +
+                    '</video>' +
+                    '<figcaption class="zp-chat-img-meta zp-chat-stash-meta">' +
+                    '<span>Doshus.NET Meme Stash</span>' +
+                    '</figcaption>' +
                     '</figure>';
             } else if (p.isStash) {
                 html =
-                    '<figure class="zp-chat-img-card zp-chat-stash-card" data-stash-url="' + url + '">' +
-                        '<img src="' + url + '" alt="Doshus.NET meme stash image" class="zp-chat-img zp-chat-stash-img" loading="lazy">' +
-                        '<figcaption class="zp-chat-img-meta zp-chat-stash-meta">' +
-                            '<span>Doshus.NET Meme Stash</span>' +
-                        '</figcaption>' +
+                    '<figure class="zp-chat-img-card zp-chat-stash-card" data-stash-url="' +
+                    url +
+                    '">' +
+                    '<img src="' +
+                    url +
+                    '" alt="Doshus.NET meme stash image" class="zp-chat-img zp-chat-stash-img" loading="lazy">' +
+                    '<figcaption class="zp-chat-img-meta zp-chat-stash-meta">' +
+                    '<span>Doshus.NET Meme Stash</span>' +
+                    '</figcaption>' +
                     '</figure>';
             } else {
                 imgUrlMap[id] = { url: p.url, alt: p.alt };
                 html =
                     '<figure class="zp-chat-img-card">' +
-                        '<img src="' + url + '" alt="' + alt + '" data-zpli="' + id + '" class="zp-chat-img" loading="lazy">' +
-                        '<figcaption class="zp-chat-img-meta">' +
-                            '<span>Generated by Zephyy</span>' +
-                            '<button type="button" class="zp-chat-img-copy" data-zpli="' + id + '">Copy prompt</button>' +
-                        '</figcaption>' +
+                    '<img src="' +
+                    url +
+                    '" alt="' +
+                    alt +
+                    '" data-zpli="' +
+                    id +
+                    '" class="zp-chat-img" loading="lazy">' +
+                    '<figcaption class="zp-chat-img-meta">' +
+                    '<span>Generated by Zephyy</span>' +
+                    '<button type="button" class="zp-chat-img-copy" data-zpli="' +
+                    id +
+                    '">Copy prompt</button>' +
+                    '</figcaption>' +
                     '</figure>';
             }
-            text = text.replace(p.ph, function() { return html; });
+            text = text.replace(p.ph, function () {
+                return html;
+            });
         });
         // 5. Restore links from placeholders (escape label + url — they were captured raw before step 3)
-        placeholders.forEach(function(p) {
+        placeholders.forEach(function (p) {
             var html = '<a href="' + escapeHtml(p.url) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(p.label) + '</a>';
-            text = text.replace(p.ph, function() { return html; });
+            text = text.replace(p.ph, function () {
+                return html;
+            });
         });
         // 6. Bold: **text**
         text = text.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
@@ -314,9 +362,9 @@
         if (rawPath.startsWith('http://') || rawPath.startsWith('https://')) {
             try {
                 var location = typeof window !== 'undefined' && window.location;
-                var base = location && location.href || 'https://doshus.net/';
+                var base = (location && location.href) || 'https://doshus.net/';
                 var u = new URL(rawPath, base);
-                var currentOrigin = location && location.origin || new URL(base).origin;
+                var currentOrigin = (location && location.origin) || new URL(base).origin;
                 var canonical = u.hostname === 'doshus.net' || u.hostname === 'www.doshus.net';
                 var trusted = u.origin === currentOrigin || (canonical && u.port === '');
                 if (!trusted) return null;
@@ -339,7 +387,7 @@
         }
         return {
             path: prefix + decodedFilename,
-            id: decodedFilename
+            id: decodedFilename,
         };
     }
 
@@ -347,14 +395,14 @@
         if (stashCatalogMap) return Promise.resolve(stashCatalogMap);
         if (!stashCatalogPromise) {
             stashCatalogPromise = fetch('/assets/memes/meme-catalog.json')
-                .then(function(resp) {
+                .then(function (resp) {
                     if (!resp.ok) throw new Error('Catalog fetch failed: ' + resp.status);
                     return resp.json();
                 })
-                .then(function(data) {
+                .then(function (data) {
                     var map = {};
                     if (data && Array.isArray(data.items)) {
-                        data.items.forEach(function(item) {
+                        data.items.forEach(function (item) {
                             if (item && typeof item.path === 'string') {
                                 map[item.path] = item;
                                 var filename = item.path.slice('/assets/memes/'.length);
@@ -368,7 +416,7 @@
                     stashCatalogMap = map;
                     return map;
                 })
-                .catch(function() {
+                .catch(function () {
                     stashCatalogPromise = null;
                     return null;
                 });
@@ -380,34 +428,35 @@
         if (!container) return;
         var figures = container.querySelectorAll ? container.querySelectorAll('figure.zp-chat-stash-card[data-stash-url]') : [];
         if (!figures || figures.length === 0) return;
-        loadStashCatalog().then(function(catalogMap) {
-            if (!catalogMap) return;
-            for (var f = 0; f < figures.length; f++) {
-                var fig = figures[f];
-                var stashUrl = fig.dataset ? fig.dataset.stashUrl : fig.getAttribute('data-stash-url');
-                if (!stashUrl) continue;
-                var norm = normalizeStashPath(stashUrl);
-                if (!norm) continue;
-                var item = catalogMap[norm.path] || catalogMap[norm.id];
-                if (item && item.captionReview === 'human' && typeof item.description === 'string' && item.description.trim()) {
-                    var approvedText = item.description.trim();
-                    var meta = fig.querySelector('.zp-chat-stash-meta');
-                    if (meta && !meta.querySelector('.zp-chat-stash-desc')) {
-                        var descSpan = document.createElement('span');
-                        descSpan.className = 'zp-chat-stash-desc';
-                        descSpan.textContent = approvedText;
-                        meta.insertBefore(descSpan, meta.firstChild);
-                    }
-                    var mediaEl = fig.querySelector('video') || fig.querySelector('img');
-                    if (mediaEl) {
-                        if (mediaEl.tagName === 'VIDEO') mediaEl.setAttribute('aria-label', approvedText);
-                        else mediaEl.setAttribute('alt', approvedText);
+        loadStashCatalog()
+            .then(function (catalogMap) {
+                if (!catalogMap) return;
+                for (var f = 0; f < figures.length; f++) {
+                    var fig = figures[f];
+                    var stashUrl = fig.dataset ? fig.dataset.stashUrl : fig.getAttribute('data-stash-url');
+                    if (!stashUrl) continue;
+                    var norm = normalizeStashPath(stashUrl);
+                    if (!norm) continue;
+                    var item = catalogMap[norm.path] || catalogMap[norm.id];
+                    if (item && item.captionReview === 'human' && typeof item.description === 'string' && item.description.trim()) {
+                        var approvedText = item.description.trim();
+                        var meta = fig.querySelector('.zp-chat-stash-meta');
+                        if (meta && !meta.querySelector('.zp-chat-stash-desc')) {
+                            var descSpan = document.createElement('span');
+                            descSpan.className = 'zp-chat-stash-desc';
+                            descSpan.textContent = approvedText;
+                            meta.insertBefore(descSpan, meta.firstChild);
+                        }
+                        var mediaEl = fig.querySelector('video') || fig.querySelector('img');
+                        if (mediaEl) {
+                            if (mediaEl.tagName === 'VIDEO') mediaEl.setAttribute('aria-label', approvedText);
+                            else mediaEl.setAttribute('alt', approvedText);
+                        }
                     }
                 }
-            }
-        }).catch(function() {});
+            })
+            .catch(function () {});
     }
-
 
     /* ── Shared Video.js player lifecycle for chat stash videos ── */
     var activeChatPlayers = new Set();
@@ -418,14 +467,14 @@
         if (!videos || videos.length === 0) return;
         var epochAtInit = sessionEpoch;
         for (var i = 0; i < videos.length; i++) {
-            (function(videoEl) {
+            (function (videoEl) {
                 if (videoEl._zpPlayer && !videoEl._zpPlayer.isDisposed()) return;
                 if (!videoEl.isConnected) return;
                 if (!window.attachVideoJsPlayer) return;
 
                 var p = window.attachVideoJsPlayer(videoEl, { controls: true, preload: 'metadata', playsinline: true, responsive: true, fluid: true });
 
-                p.then(function(player) {
+                p.then(function (player) {
                     if (!player) return;
                     if (sessionEpoch !== epochAtInit || !videoEl.isConnected) {
                         if (typeof player.dispose === 'function' && !player.isDisposed()) player.dispose();
@@ -434,12 +483,12 @@
                     videoEl._zpPlayer = player;
                     activeChatPlayers.add(player);
                     if (typeof player.one === 'function') {
-                        player.one('dispose', function() {
+                        player.one('dispose', function () {
                             if (videoEl._zpPlayer === player) videoEl._zpPlayer = null;
                             activeChatPlayers.delete(player);
                         });
                     }
-                }).catch(function() {
+                }).catch(function () {
                     if (videoEl.isConnected) {
                         videoEl.controls = true;
                         videoEl.classList.remove('video-js');
@@ -450,7 +499,7 @@
     }
 
     function disposeChatVideoPlayers() {
-        activeChatPlayers.forEach(function(player) {
+        activeChatPlayers.forEach(function (player) {
             try {
                 if (player && typeof player.dispose === 'function' && !player.isDisposed()) {
                     player.dispose();
@@ -472,7 +521,7 @@
         }
     }
 
-    var chatActionState = (function() {
+    var chatActionState = (function () {
         var epoch = 0;
         var activeProposal = null; // { key, id, expiresAt, confirmMessage, cancelMessage, editMessage, cardEl }
         var activeSuggestions = null; // { key, rowEl }
@@ -505,7 +554,7 @@
             if (typeof expiresAt === 'number' && Number.isFinite(expiresAt)) {
                 var remaining = expiresAt - Date.now();
                 if (remaining > 0) {
-                    activeExpiryTimer = setTimeout(function() {
+                    activeExpiryTimer = setTimeout(function () {
                         staleControls();
                     }, remaining);
                 }
@@ -525,8 +574,10 @@
         }
 
         return {
-            get epoch() { return epoch; },
-            reset: function(newEpoch) {
+            get epoch() {
+                return epoch;
+            },
+            reset: function (newEpoch) {
                 epoch = newEpoch;
                 disposeTimer();
                 activeProposal = null;
@@ -534,23 +585,23 @@
                 consumedProposalIds.clear();
                 latestSeq = 0;
             },
-            onUserAction: function(ts) {
+            onUserAction: function (ts) {
                 latestSeq = Math.max(latestSeq, ts || Date.now());
                 staleControls();
             },
-            onAssistantMessage: function(ts) {
+            onAssistantMessage: function (ts) {
                 latestSeq = Math.max(latestSeq, ts || Date.now());
                 staleControls();
             },
             validateContract: validateContract,
-            isProposalEligible: function(proposal, msgSeq) {
+            isProposalEligible: function (proposal, msgSeq) {
                 if (!validateContract(proposal)) return false;
                 if (consumedProposalIds.has(proposal.id)) return false;
                 if (Date.now() >= proposal.expiresAt) return false;
                 if (typeof msgSeq === 'number' && latestSeq > msgSeq) return false;
                 return true;
             },
-            setActiveProposal: function(key, proposal, cardEl) {
+            setActiveProposal: function (key, proposal, cardEl) {
                 activeProposal = {
                     key: key,
                     id: proposal.id,
@@ -558,14 +609,14 @@
                     confirmMessage: proposal.confirmMessage,
                     cancelMessage: proposal.cancelMessage,
                     editMessage: proposal.editMessage,
-                    cardEl: cardEl
+                    cardEl: cardEl,
                 };
                 scheduleExpiry(proposal.expiresAt);
             },
-            setActiveSuggestions: function(key, rowEl) {
+            setActiveSuggestions: function (key, rowEl) {
                 activeSuggestions = { key: key, rowEl: rowEl };
             },
-            isActionClickEligible: function(proposal, cardEl) {
+            isActionClickEligible: function (proposal, cardEl) {
                 if (!proposal || consumedProposalIds.has(proposal.id)) return false;
                 if (cardEl && (cardEl.dataset.consumed === 'true' || cardEl.classList.contains('zp-proposal-disabled'))) return false;
                 if (Date.now() >= proposal.expiresAt) {
@@ -575,12 +626,12 @@
                 }
                 return true;
             },
-            consumeProposal: function(id) {
+            consumeProposal: function (id) {
                 if (id) consumedProposalIds.add(id);
                 staleControls();
             },
             staleControls: staleControls,
-            disposeTimer: disposeTimer
+            disposeTimer: disposeTimer,
         };
     })();
 
@@ -606,18 +657,20 @@
             addThinkingBubble();
         }
 
-        send(text).then(function() {
-            tick.textContent = '✓';
-            tick.title = 'Delivered';
-            tick.classList.add('zp-delivered');
-            cacheAppend('user', text, userTs);
-        }).catch(function() {
-            removeThinkingBubble();
-            tick.textContent = '!';
-            tick.title = 'Failed to send';
-            tick.classList.add('zp-failed');
-            addMessage('bot', '⚠️ Message didn\'t send. Try refreshing the page or check back later.', Date.now());
-        });
+        send(text)
+            .then(function () {
+                tick.textContent = '✓';
+                tick.title = 'Delivered';
+                tick.classList.add('zp-delivered');
+                cacheAppend('user', text, userTs);
+            })
+            .catch(function () {
+                removeThinkingBubble();
+                tick.textContent = '!';
+                tick.title = 'Failed to send';
+                tick.classList.add('zp-failed');
+                addMessage('bot', "⚠️ Message didn't send. Try refreshing the page or check back later.", Date.now());
+            });
     }
 
     function renderProposalCard(proposal, msgKey, msgSeq) {
@@ -676,7 +729,7 @@
         cancelBtn.setAttribute('aria-label', 'Cancel proposal');
         if (!isEligible) cancelBtn.disabled = true;
 
-        confirmBtn.addEventListener('click', function(e) {
+        confirmBtn.addEventListener('click', function (e) {
             e.stopPropagation();
             if (!chatActionState.isActionClickEligible(proposal, card)) return;
             card.dataset.consumed = 'true';
@@ -685,7 +738,7 @@
             sendOpaqueAction(confirmMsg);
         });
 
-        editBtn.addEventListener('click', function(e) {
+        editBtn.addEventListener('click', function (e) {
             e.stopPropagation();
             if (!chatActionState.isActionClickEligible(proposal, card)) return;
             if (inputEl) {
@@ -694,7 +747,7 @@
             }
         });
 
-        cancelBtn.addEventListener('click', function(e) {
+        cancelBtn.addEventListener('click', function (e) {
             e.stopPropagation();
             if (!chatActionState.isActionClickEligible(proposal, card)) return;
             card.dataset.consumed = 'true';
@@ -722,24 +775,26 @@
         if (!label || !msg) return null;
 
         // Exact supported legacy tokens and exact known label/message pairs ONLY, anchored whole input
-        var isLegacyVideo = /^\[MEME(?::|\s+)?video\]$/i.test(msg) ||
-                            (/^(video|show\s+a\s+video|video\s+meme|show\s+me\s+a\s+video\s+meme)$/i.test(label) &&
-                             (/^(video|show\s+a\s+video|video\s+meme|show\s+me\s+a\s+video\s+meme)$/i.test(msg) || /^\[MEME(?::|\s+)?video\]$/i.test(msg)));
-        var isLegacyAnother = /^\[MEME(?::|\s+)?(random|next)\]$/i.test(msg) ||
-                              (/^\[MEME\]$/i.test(msg) && /^(another|another\s+meme|next|next\s+meme)$/i.test(label)) ||
-                              (/^(another|another\s+meme|show\s+me\s+another\s+meme|next|next\s+meme)$/i.test(label) &&
-                               /^(another|another\s+meme|show\s+me\s+another\s+meme|next|next\s+meme)$/i.test(msg));
+        var isLegacyVideo =
+            /^\[MEME(?::|\s+)?video\]$/i.test(msg) ||
+            (/^(video|show\s+a\s+video|video\s+meme|show\s+me\s+a\s+video\s+meme)$/i.test(label) &&
+                (/^(video|show\s+a\s+video|video\s+meme|show\s+me\s+a\s+video\s+meme)$/i.test(msg) || /^\[MEME(?::|\s+)?video\]$/i.test(msg)));
+        var isLegacyAnother =
+            /^\[MEME(?::|\s+)?(random|next)\]$/i.test(msg) ||
+            (/^\[MEME\]$/i.test(msg) && /^(another|another\s+meme|next|next\s+meme)$/i.test(label)) ||
+            (/^(another|another\s+meme|show\s+me\s+another\s+meme|next|next\s+meme)$/i.test(label) &&
+                /^(another|another\s+meme|show\s+me\s+another\s+meme|next|next\s+meme)$/i.test(msg));
 
         if (isLegacyVideo) {
             return {
                 label: 'Show a video',
-                message: 'Show me a video meme'
+                message: 'Show me a video meme',
             };
         }
         if (isLegacyAnother) {
             return {
                 label: 'Another meme',
-                message: 'Show me another meme'
+                message: 'Show me another meme',
             };
         }
 
@@ -756,7 +811,7 @@
         if (!cleanLabel || cleanLabel.length > 60 || !cleanMsg || cleanMsg.length > 2000) return null;
         return {
             label: cleanLabel,
-            message: cleanMsg
+            message: cleanMsg,
         };
     }
 
@@ -775,13 +830,13 @@
         row.setAttribute('aria-label', 'Suggestions');
         if (msgKey) row.dataset.msgKey = msgKey;
 
-        valid.forEach(function(s) {
+        valid.forEach(function (s) {
             var btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'zp-suggestion-chip';
             btn.textContent = s.label;
             btn.setAttribute('aria-label', s.label);
-            btn.addEventListener('click', function(e) {
+            btn.addEventListener('click', function (e) {
                 e.stopPropagation();
                 if (btn.disabled) return;
                 var btns = row.querySelectorAll('button');
@@ -910,11 +965,12 @@
         document.removeEventListener('keydown', onLightboxKey);
     }
     function imageDownloadName(alt, url) {
-        var base = (alt || 'zephyy-generated-image')
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, '-')
-            .replace(/^-+|-+$/g, '')
-            .slice(0, 60) || 'zephyy-generated-image';
+        var base =
+            (alt || 'zephyy-generated-image')
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-+|-+$/g, '')
+                .slice(0, 60) || 'zephyy-generated-image';
         var ext = '.png';
         if (/^data:image\/jpe?g/i.test(url) || /\.jpe?g(?:[?#]|$)/i.test(url)) ext = '.jpg';
         if (/^data:image\/webp/i.test(url) || /\.webp(?:[?#]|$)/i.test(url)) ext = '.webp';
@@ -938,16 +994,18 @@
             return;
         }
         fetch(url)
-            .then(function(resp) {
+            .then(function (resp) {
                 if (!resp.ok) throw new Error('image fetch failed');
                 return resp.blob();
             })
-            .then(function(blob) {
+            .then(function (blob) {
                 var objectUrl = URL.createObjectURL(blob);
                 triggerDownload(objectUrl, filename);
-                setTimeout(function() { URL.revokeObjectURL(objectUrl); }, 1000);
+                setTimeout(function () {
+                    URL.revokeObjectURL(objectUrl);
+                }, 1000);
             })
-            .catch(function() {
+            .catch(function () {
                 window.open(url, '_blank', 'noopener,noreferrer');
             });
     }
@@ -955,7 +1013,7 @@
         if (navigator.clipboard && window.isSecureContext) {
             return navigator.clipboard.writeText(value);
         }
-        return new Promise(function(resolve, reject) {
+        return new Promise(function (resolve, reject) {
             var textarea = document.createElement('textarea');
             textarea.value = value;
             textarea.setAttribute('readonly', '');
@@ -977,7 +1035,7 @@
         button.dataset.label = original;
         button.textContent = label;
         clearTimeout(button._zpCopyTimer);
-        button._zpCopyTimer = setTimeout(function() {
+        button._zpCopyTimer = setTimeout(function () {
             button.textContent = original;
         }, 1300);
     }
@@ -986,35 +1044,47 @@
     }
 
     // Delegate clicks on .zp-chat-img to the lightbox
-    document.addEventListener('click', function(e) {
+    document.addEventListener('click', function (e) {
         var img = e.target.closest('.zp-chat-img');
         if (!img || !img.dataset.zpli) return;
         var item = imgUrlMap[img.dataset.zpli];
         if (item) openLightbox(item);
     });
-    document.addEventListener('click', function(e) {
+    document.addEventListener('click', function (e) {
         var button = e.target.closest('.zp-chat-img-copy');
         if (!button || !button.dataset.zpli) return;
         var item = imgUrlMap[button.dataset.zpli];
         if (!item || !item.alt) return;
         copyText(item.alt)
-            .then(function() {
+            .then(function () {
                 window.haptic?.(15);
                 setCopyButtonState(button, 'Copied');
             })
-            .catch(function() { setCopyButtonState(button, 'Failed'); });
+            .catch(function () {
+                setCopyButtonState(button, 'Failed');
+            });
     });
 
     /* ── Local message cache: instant paint on panel open, before the
        Firebase round-trip lands. Reconciled by loadMessages' full repaint. ── */
     var CACHE_KEY = 'zp-chat-cache';
     function readMsgCache() {
-        try { return JSON.parse(localStorage.getItem(CACHE_KEY)) || []; } catch (e) { return []; }
+        try {
+            return JSON.parse(localStorage.getItem(CACHE_KEY)) || [];
+        } catch (e) {
+            return [];
+        }
     }
     /* zephyy-live.js and -orb-embed.js ask this: a conversation going? */
-    window.zephyyHasConvo = function() { return readMsgCache().length > 0; };
+    window.zephyyHasConvo = function () {
+        return readMsgCache().length > 0;
+    };
     function saveMsgCache(list) {
-        try { localStorage.setItem(CACHE_KEY, JSON.stringify(list.slice(-30))); } catch (e) { /* quota — skip */ }
+        try {
+            localStorage.setItem(CACHE_KEY, JSON.stringify(list.slice(-30)));
+        } catch (e) {
+            /* quota — skip */
+        }
     }
     function cacheAppend(role, content, timestamp, meta) {
         var list = readMsgCache();
@@ -1038,7 +1108,10 @@
         var div = document.createElement('div');
         div.className = 'zp-chat-msg zp-chat-msg-bot zp-chat-thinking';
         div.id = 'zp-chat-thinking';
-        div.innerHTML = '<span class="zp-thinking-dots"><span>⚡</span><span class="zp-thinking-text">' + (label || 'thinking') + '</span><span class="zp-dot">.</span><span class="zp-dot">.</span><span class="zp-dot">.</span></span>';
+        div.innerHTML =
+            '<span class="zp-thinking-dots"><span>⚡</span><span class="zp-thinking-text">' +
+            (label || 'thinking') +
+            '</span><span class="zp-dot">.</span><span class="zp-dot">.</span><span class="zp-dot">.</span></span>';
         messagesEl.appendChild(div);
         scrollToBottom();
     }
@@ -1064,11 +1137,11 @@
 
     var STARTERS = [
         { id: 'meme', label: 'Gimme a meme', prompt: 'Gimme a meme' },
-        { id: 'printmon', label: 'Make a Printmon theme', prompt: 'Help me make a Printmon theme' }
+        { id: 'printmon', label: 'Make a Printmon theme', prompt: 'Help me make a Printmon theme' },
     ];
 
     function getOrderedStarters() {
-        var p = (typeof window !== 'undefined' && window.location && window.location.pathname) ? window.location.pathname : '';
+        var p = typeof window !== 'undefined' && window.location && window.location.pathname ? window.location.pathname : '';
         var priorityId = null;
         if (p.includes('/amazon/printmon') || p.includes('/printmon')) {
             priorityId = 'printmon';
@@ -1078,7 +1151,7 @@
 
         var prioritized = [];
         var rest = [];
-        STARTERS.forEach(function(s) {
+        STARTERS.forEach(function (s) {
             if (s.id === priorityId) {
                 prioritized.push(s);
             } else {
@@ -1103,13 +1176,13 @@
         row.setAttribute('aria-label', 'Conversation starters');
 
         var starters = getOrderedStarters();
-        starters.forEach(function(item) {
+        starters.forEach(function (item) {
             var btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'zp-starter-chip';
             btn.textContent = item.label;
             btn.setAttribute('data-starter', item.id);
-            btn.addEventListener('click', function(e) {
+            btn.addEventListener('click', function (e) {
                 e.stopPropagation();
                 removeStarters();
                 sendText(item.prompt);
@@ -1140,7 +1213,9 @@
         return window.__zpConnect ? window.__zpConnect() : Promise.reject(new Error('No chat connection'));
     }
     function send(text) {
-        return connect().then(function(rt) { return rt.sendMessage(text); });
+        return connect().then(function (rt) {
+            return rt.sendMessage(text);
+        });
     }
 
     function loadMessages() {
@@ -1148,51 +1223,63 @@
         /* Instant paint from local cache while Firebase round-trips —
            the full repaint below reconciles any drift. */
         if (!messagesEl.querySelector('.zp-chat-msg')) {
-            readMsgCache().forEach(function(m) {
+            readMsgCache().forEach(function (m) {
                 addMessage(m.role, m.content, m.timestamp, m, m.key);
             });
         }
-        connect().catch(function(error) {
-            if (currentEpoch !== sessionEpoch) return;
-            addMessage('bot', 'Private chat could not connect. Please refresh or try again later.', Date.now());
-            throw error;
-        }).then(function(rt) {
-            if (currentEpoch !== sessionEpoch) return null;
-            return rt.loadHistory(50);
-        }).then(function(snap) {
-            if (!snap || currentEpoch !== sessionEpoch) return;
-            if (!snap.exists()) { showStarters(); return; }
-            var data = snap.val();
-            var keys = Object.keys(data).sort(function (a, b) {
-                return (data[a].timestamp - data[b].timestamp) || a.localeCompare(b);
+        connect()
+            .catch(function (error) {
+                if (currentEpoch !== sessionEpoch) return;
+                addMessage('bot', 'Private chat could not connect. Please refresh or try again later.', Date.now());
+                throw error;
+            })
+            .then(function (rt) {
+                if (currentEpoch !== sessionEpoch) return null;
+                return rt.loadHistory(50);
+            })
+            .then(function (snap) {
+                if (!snap || currentEpoch !== sessionEpoch) return;
+                if (!snap.exists()) {
+                    showStarters();
+                    return;
+                }
+                var data = snap.val();
+                var keys = Object.keys(data).sort(function (a, b) {
+                    return data[a].timestamp - data[b].timestamp || a.localeCompare(b);
+                });
+                if (keys.length === 0) {
+                    showStarters();
+                    return;
+                }
+
+                disposeChatVideoPlayers();
+                while (messagesEl.firstChild) {
+                    messagesEl.removeChild(messagesEl.firstChild);
+                }
+
+                var cacheList = [];
+                keys.forEach(function (key) {
+                    var msg = data[key];
+                    addMessage(msg.role, msg.content, msg.timestamp, msg, key);
+                    var item = { role: msg.role, content: msg.content, timestamp: msg.timestamp, key: key };
+                    if (msg.actionProposal) item.actionProposal = msg.actionProposal;
+                    if (msg.suggestions) item.suggestions = msg.suggestions;
+                    cacheList.push(item);
+                });
+                saveMsgCache(cacheList);
+
+                if (sessionEnded || (window.__zpRealtime && window.__zpRealtime.sessionEnded)) {
+                    /* Session ended while we were away — don't show dead history */
+                    startFreshSession();
+                    return;
+                }
+                removeWelcome();
+                removeStarters();
+                showStarters();
+            })
+            .catch(function () {
+                /* silent */
             });
-            if (keys.length === 0) { showStarters(); return; }
-
-            disposeChatVideoPlayers();
-            while (messagesEl.firstChild) {
-                messagesEl.removeChild(messagesEl.firstChild);
-            }
-
-            var cacheList = [];
-            keys.forEach(function(key) {
-                var msg = data[key];
-                addMessage(msg.role, msg.content, msg.timestamp, msg, key);
-                var item = { role: msg.role, content: msg.content, timestamp: msg.timestamp, key: key };
-                if (msg.actionProposal) item.actionProposal = msg.actionProposal;
-                if (msg.suggestions) item.suggestions = msg.suggestions;
-                cacheList.push(item);
-            });
-            saveMsgCache(cacheList);
-
-            if (sessionEnded || (window.__zpRealtime && window.__zpRealtime.sessionEnded)) {
-                /* Session ended while we were away — don't show dead history */
-                startFreshSession();
-                return;
-            }
-            removeWelcome();
-            removeStarters();
-            showStarters();
-        }).catch(function() { /* silent */ });
     }
 
     function sendMessage() {
@@ -1224,7 +1311,7 @@
         if (zephyyOnline) {
             /* Optimistic thinking bubble + slow-response note, online only */
             addThinkingBubble();
-            var slowTimeout = setTimeout(function() {
+            var slowTimeout = setTimeout(function () {
                 var tb = document.getElementById('zp-chat-thinking');
                 if (tb) {
                     tb.querySelector('.zp-thinking-text').textContent = 'still thinking...';
@@ -1239,24 +1326,26 @@
             window.__zpSlowTimeout = slowTimeout;
         }
 
-        send(text).then(function() {
-            tick.textContent = '✓';
-            tick.title = 'Delivered';
-            tick.classList.add('zp-delivered');
-            cacheAppend('user', text, userTs);
-            /* Offline: no thinking bubble — set honest expectations once */
-            if (!zephyyOnline && !offlineNoteShown) {
-                offlineNoteShown = true;
-                addMessage('bot', '📬 Delivered. Zephyy\'s recharging right now — she\'ll pick this up the moment she\'s back ⚡', Date.now());
-            }
-        }).catch(function() {
-            removeThinkingBubble();
-            tick.textContent = '!';
-            tick.title = 'Failed to send';
-            tick.classList.add('zp-failed');
-            addMessage('bot', '⚠️ Message didn\'t send. Try refreshing the page or check back later.', Date.now());
-            sendBtn.disabled = false;
-        });
+        send(text)
+            .then(function () {
+                tick.textContent = '✓';
+                tick.title = 'Delivered';
+                tick.classList.add('zp-delivered');
+                cacheAppend('user', text, userTs);
+                /* Offline: no thinking bubble — set honest expectations once */
+                if (!zephyyOnline && !offlineNoteShown) {
+                    offlineNoteShown = true;
+                    addMessage('bot', "📬 Delivered. Zephyy's recharging right now — she'll pick this up the moment she's back ⚡", Date.now());
+                }
+            })
+            .catch(function () {
+                removeThinkingBubble();
+                tick.textContent = '!';
+                tick.title = 'Failed to send';
+                tick.classList.add('zp-failed');
+                addMessage('bot', "⚠️ Message didn't send. Try refreshing the page or check back later.", Date.now());
+                sendBtn.disabled = false;
+            });
 
         sendBtn.disabled = false;
         inputEl.focus();
@@ -1267,12 +1356,12 @@
      * ================================================ */
 
     /* ── Listen for new messages from Firebase realtime listener ── */
-    window.addEventListener('zephyy-chat-error', function(e) {
+    window.addEventListener('zephyy-chat-error', function (e) {
         removeThinkingBubble();
         addMessage('bot', e.detail.message, Date.now());
     });
 
-    window.addEventListener('zephyy-msg', function(e) {
+    window.addEventListener('zephyy-msg', function (e) {
         var msg = e.detail;
         var badge = document.getElementById('zp-model-badge');
         if (badge && msg.model) {
@@ -1285,8 +1374,12 @@
             return;
         }
         removeThinkingBubble();
-        if (window.__zpSlowTimeout) { clearTimeout(window.__zpSlowTimeout); window.__zpSlowTimeout = null; }
-        var sn = document.getElementById('zp-slow-note'); if (sn) sn.remove();
+        if (window.__zpSlowTimeout) {
+            clearTimeout(window.__zpSlowTimeout);
+            window.__zpSlowTimeout = null;
+        }
+        var sn = document.getElementById('zp-slow-note');
+        if (sn) sn.remove();
         addMessage(msg.role, msg.content, msg.timestamp, msg);
         cacheAppend(msg.role, msg.content, msg.timestamp, msg);
     });
@@ -1296,7 +1389,7 @@
        the locked rules don't apply) — until it does, these never fire. ── */
     var typingStaleTimer = null;
     function markSeen(lastSeen) {
-        messagesEl.querySelectorAll('.zp-chat-msg-user .zp-tick').forEach(function(t) {
+        messagesEl.querySelectorAll('.zp-chat-msg-user .zp-tick').forEach(function (t) {
             if (Number(t.dataset.ts) <= lastSeen && !t.classList.contains('zp-seen')) {
                 t.textContent = '⚡';
                 t.title = 'Seen';
@@ -1304,21 +1397,33 @@
             }
         });
     }
-    window.addEventListener('zephyy-ctrl', function(e) {
+    window.addEventListener('zephyy-ctrl', function (e) {
         var ctrl = e.detail || {};
         if (typeof ctrl.visitorId === 'string') {
-            try { localStorage.setItem('zp-visitor-id', ctrl.visitorId); } catch (err) { /* no-op */ }
+            try {
+                localStorage.setItem('zp-visitor-id', ctrl.visitorId);
+            } catch (err) {
+                /* no-op */
+            }
         }
         if (ctrl.visitorForget === true) {
-            try { localStorage.removeItem('zp-visitor-id'); } catch (err) { /* no-op */ }
-            try { localStorage.removeItem(CACHE_KEY); } catch (err) { /* no-op */ }
+            try {
+                localStorage.removeItem('zp-visitor-id');
+            } catch (err) {
+                /* no-op */
+            }
+            try {
+                localStorage.removeItem(CACHE_KEY);
+            } catch (err) {
+                /* no-op */
+            }
             startFreshSession();
         }
         if (ctrl.typing) {
             if (panel.classList.contains('open')) addThinkingBubble('typing');
             /* Stale guard: if the orb crashes mid-typing, don't spin forever */
             clearTimeout(typingStaleTimer);
-            typingStaleTimer = setTimeout(function() {
+            typingStaleTimer = setTimeout(function () {
                 typingStaleTimer = null;
                 removeThinkingBubble();
             }, 30000);
@@ -1332,7 +1437,7 @@
 
     /* ── Session end from Firebase (remote end, _SESSION_ENDED_, or our own
        idle write echoing back) → reset straight to a fresh session ── */
-    window.addEventListener('zephyy-session-ended', function() {
+    window.addEventListener('zephyy-session-ended', function () {
         startFreshSession();
     });
 
@@ -1357,18 +1462,27 @@
     orb.setAttribute('aria-label', 'Chat with Zephyy');
     orb.setAttribute('aria-controls', 'zp-chat-panel');
     orb.setAttribute('aria-expanded', 'false');
-    orb.addEventListener('keydown', function(e) {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togglePanel(); }
+    orb.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            togglePanel();
+        }
     });
-    document.addEventListener('keydown', function(e) {
+    document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape' && panel.classList.contains('open')) togglePanel();
     });
 
     /* Warm the connection while the pointer heads for the orb, so the panel opens to it ready */
-    orb.addEventListener('pointerenter', function() { connect().catch(function() {}); }, { once: true });
+    orb.addEventListener(
+        'pointerenter',
+        function () {
+            connect().catch(function () {});
+        },
+        { once: true },
+    );
 
     /* Open panel → reload messages */
-    var panelObserver = new MutationObserver(function() {
+    var panelObserver = new MutationObserver(function () {
         if (panel.classList.contains('open')) {
             /* Firebase realtime handles dedup — just reload history */
             loadMessages();
@@ -1392,17 +1506,33 @@
         sessionEnded = false;
         touchActivity(); /* don't let the idle timer instantly re-fire on the new session */
         /* A fresh session greets like a first visit: new session, rebound Firebase refs */
-        try { localStorage.removeItem(CACHE_KEY); } catch (e) { /* storage blocked: nothing cached */ }
-        connect().then(function(rt) { rt.resetSession(); }).catch(function() { /* no chat connection: nothing to reset */ });
+        try {
+            localStorage.removeItem(CACHE_KEY);
+        } catch (e) {
+            /* storage blocked: nothing cached */
+        }
+        connect()
+            .then(function (rt) {
+                rt.resetSession();
+            })
+            .catch(function () {
+                /* no chat connection: nothing to reset */
+            });
         /* Wipe the panel back to the first-load state (keep any typed draft) */
-        messagesEl.querySelectorAll('.zp-chat-msg').forEach(function(el) { el.remove(); });
+        messagesEl.querySelectorAll('.zp-chat-msg').forEach(function (el) {
+            el.remove();
+        });
         if (welcomeMsg) messagesEl.prepend(welcomeMsg);
         quickReplied = false;
         removeThinkingBubble();
         if (sendBtn) sendBtn.disabled = false;
-        if (inputEl) { inputEl.placeholder = 'Message Zephyy...'; }
+        if (inputEl) {
+            inputEl.placeholder = 'Message Zephyy...';
+        }
         if (panel.classList.contains('open')) {
-            setTimeout(function() { showStarters(); }, 400);
+            setTimeout(function () {
+                showStarters();
+            }, 400);
         }
         resettingSession = false;
     }
@@ -1411,7 +1541,9 @@
 
     /* ── Idle timeout (30 min) ── */
     var lastActivity = Date.now();
-    function touchActivity() { lastActivity = Date.now(); }
+    function touchActivity() {
+        lastActivity = Date.now();
+    }
 
     /* ── Events ── */
     orb.addEventListener('click', togglePanel);
@@ -1419,33 +1551,34 @@
     if (backdrop) backdrop.addEventListener('click', togglePanel);
     /* ── Refresh wipes the whole session, so it's a two-tap confirm:
        first tap arms the button for 3.5s, second tap actually resets. ── */
-    var refreshBtn = document.getElementById("zp-chat-refresh");
+    var refreshBtn = document.getElementById('zp-chat-refresh');
     var refreshConfirmTimer = null;
     function disarmRefresh() {
         refreshBtn.classList.remove('confirming');
         refreshBtn.title = '';
         refreshBtn.setAttribute('aria-label', 'Refresh chat');
     }
-    if (refreshBtn) refreshBtn.addEventListener("click", function() {
-        clearTimeout(refreshConfirmTimer);
-        if (!refreshBtn.classList.contains('confirming')) {
-            refreshBtn.classList.add('confirming');
-            refreshBtn.title = 'Start over? Tap again to confirm';
-            refreshBtn.setAttribute('aria-label', 'Tap again to confirm starting over');
-            refreshConfirmTimer = setTimeout(disarmRefresh, 3500);
-            return;
-        }
-        disarmRefresh();
-        window.haptic?.(8);
-        startFreshSession(); /* a new server session too, not just a cleared screen */
-    });
-    sendBtn.addEventListener('click', function(e) {
+    if (refreshBtn)
+        refreshBtn.addEventListener('click', function () {
+            clearTimeout(refreshConfirmTimer);
+            if (!refreshBtn.classList.contains('confirming')) {
+                refreshBtn.classList.add('confirming');
+                refreshBtn.title = 'Start over? Tap again to confirm';
+                refreshBtn.setAttribute('aria-label', 'Tap again to confirm starting over');
+                refreshConfirmTimer = setTimeout(disarmRefresh, 3500);
+                return;
+            }
+            disarmRefresh();
+            window.haptic?.(8);
+            startFreshSession(); /* a new server session too, not just a cleared screen */
+        });
+    sendBtn.addEventListener('click', function (e) {
         if (e.isTrusted && !sendBtn.disabled && !sessionEnded && inputEl.value.trim()) {
             window.haptic?.(8);
         }
         sendMessage();
     });
-    inputEl.addEventListener('keydown', function(e) {
+    inputEl.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
             sendMessage();
@@ -1459,14 +1592,19 @@
        Write 'ended' to the OLD session's control so the orb knows, then let
        the control watcher's zephyy-session-ended event drive the fresh reset
        (single reset path). Fallback resets directly if realtime is absent. ── */
-    setInterval(function() {
+    setInterval(function () {
         if (panel.classList.contains('open') && Date.now() - lastActivity > 30 * 60 * 1000) {
             if (window.__zpRealtime && window.__zpRealtime.controlRef) {
-                window.__zpRealtime.controlRef.child('state').set('ended').catch(function() {
-                    addMessage('bot', 'Could not confirm session closure.', Date.now());
-                });
+                window.__zpRealtime.controlRef
+                    .child('state')
+                    .set('ended')
+                    .catch(function () {
+                        addMessage('bot', 'Could not confirm session closure.', Date.now());
+                    });
                 /* safety net in case the local event doesn't echo */
-                setTimeout(function() { startFreshSession(); }, 1500);
+                setTimeout(function () {
+                    startFreshSession();
+                }, 1500);
             } else {
                 startFreshSession();
             }
@@ -1493,11 +1631,15 @@
             resolveStashCaptions: resolveStashCaptions,
             initChatVideoPlayers: initChatVideoPlayers,
             disposeChatVideoPlayers: disposeChatVideoPlayers,
-            getActiveChatPlayers: function() { return activeChatPlayers; },
-            setStashCatalogMap: function(m) { stashCatalogMap = m; },
+            getActiveChatPlayers: function () {
+                return activeChatPlayers;
+            },
+            setStashCatalogMap: function (m) {
+                stashCatalogMap = m;
+            },
             normalizeSuggestion: normalizeSuggestion,
             normalizeStashPath: normalizeStashPath,
-            translateLegacyUserContent: translateLegacyUserContent
+            translateLegacyUserContent: translateLegacyUserContent,
         };
     }
 })();

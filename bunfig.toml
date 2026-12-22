@@ -17,3 +17,26 @@ dataLayer = "readonly"
 # `catch (e) {}` on purpose is fine here; the rest of both rules stays
 "no-unused-vars" = ["warn", { caughtErrors = "none" }]
 "no-empty" = ["warn", { allowEmptyCatch = true }]
+
+# One style for the site's code, Doshus's own: 4 spaces, single quotes, and lines left alone up to 160 columns.
+# `bun fmt <file>` writes it. This table also opts the repo into the house's commit gate: a staged file in scope that
+# isn't in the style is refused.
+[fmt]
+printWidth = 160
+tabWidth = 4
+singleQuote = true
+ignorePatterns = [
+    # Hands off (AGENTS.md § Layout), and other people's code
+    "public/amazon/",
+    "vendor/",
+    # Laid out by hand in ways Bun can't print, whatever the settings: whole rules on one line in Doshus's CSS; <head> and
+    # <body> at the margin and tags without " />" in every page
+    "public/css/*.css",
+    "!public/css/zephyy*.css",
+    "public/js/*.js",
+    "!public/js/zephyy*.js",
+    "*.html",
+    # Written by scripts, or prose whose tables Bun pads to the width of their longest cell
+    "*.json",
+    "*.md",
+]

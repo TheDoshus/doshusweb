@@ -22,9 +22,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const frames = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 // Wait out a node's transitions (its subtree's too), not a frame count (a busy machine starts them
 // late); a cancelled one counts as done, and an endless one can't hang the suite past 2s
-const settled = (handle, subtree = true) => handle.evaluate((n, subtree) => Promise.race([
-    Promise.allSettled(n.getAnimations({ subtree }).map((a) => a.finished)), new Promise((r) => setTimeout(r, 2000))]), subtree);
-
+const settled = (handle, subtree = true) =>
+    handle.evaluate(
+        (n, subtree) => Promise.race([Promise.allSettled(n.getAnimations({ subtree }).map((a) => a.finished)), new Promise((r) => setTimeout(r, 2000))]),
+        subtree,
+    );
 
 // A browser whose contexts start in Edit mode (data-board-edit on <html> from the first paint, as board.js reads
 // it) unless a case passes browse: true to newContext: the page as a first visit shows it
@@ -32,11 +34,19 @@ function inEdit(browser) {
     const newContext = browser.newContext.bind(browser);
     browser.newContext = async ({ browse, ...opts } = {}) => {
         const ctx = await newContext(opts);
-        if (!browse) await ctx.addInitScript(() => { // an init script can run before <html> exists
-            const on = () => document.documentElement.setAttribute('data-board-edit', '');
-            if (document.documentElement) on();
-            else new MutationObserver((_, o) => { if (document.documentElement) { on(); o.disconnect(); } }).observe(document, { childList: true });
-        });
+        if (!browse)
+            await ctx.addInitScript(() => {
+                // an init script can run before <html> exists
+                const on = () => document.documentElement.setAttribute('data-board-edit', '');
+                if (document.documentElement) on();
+                else
+                    new MutationObserver((_, o) => {
+                        if (document.documentElement) {
+                            on();
+                            o.disconnect();
+                        }
+                    }).observe(document, { childList: true });
+            });
         return ctx;
     };
     return browser;
@@ -47,9 +57,16 @@ let base;
 async function open(browser, opts = WIDE, { init, motion = 'reduce', delayBoard, path = PAGE, route, browse = false } = {}) {
     const ctx = await browser.newContext({ ...opts, reducedMotion: motion, browse });
     if (init) await ctx.addInitScript(init);
-    await ctx.route((url) => !url.href.startsWith(base), (r) => r.abort()); // nothing leaves the machine
+    await ctx.route(
+        (url) => !url.href.startsWith(base),
+        (r) => r.abort(),
+    ); // nothing leaves the machine
     if (route) await ctx.route(...route); // a page or a reply made for the case: [url, handler]
-    if (delayBoard) await ctx.route('**/js/board.js', async (r) => { await sleep(delayBoard); r.continue(); });
+    if (delayBoard)
+        await ctx.route('**/js/board.js', async (r) => {
+            await sleep(delayBoard);
+            r.continue();
+        });
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -60,27 +77,53 @@ async function open(browser, opts = WIDE, { init, motion = 'reduce', delayBoard,
     return { ctx, page, errors };
 }
 // In the page: a panel's cells, a tier's save, and the moves its DOM sees
-const cells = (page, id) => page.evaluate((id) => { const s = document.getElementById(id).style; return ['x', 'y', 'w', 'h'].map((k) => +s.getPropertyValue('--' + k)); }, id);
+const cells = (page, id) =>
+    page.evaluate((id) => {
+        const s = document.getElementById(id).style;
+        return ['x', 'y', 'w', 'h'].map((k) => +s.getPropertyValue('--' + k));
+    }, id);
 const saved = (page, tier = '') => page.evaluate((k) => localStorage.getItem('board:nexus' + k), tier && ':' + tier);
 const arranging = (page) => page.evaluate(() => document.querySelector('.board').classList.contains('is-arranging'));
-const countMoves = () => { window.__moves = 0; for (const m of ['moveBefore', 'insertBefore']) { const f = Element.prototype[m]; if (f) Element.prototype[m] = function (...a) { if (this.matches?.('.board')) window.__moves++; return f.apply(this, a); }; } };
+const countMoves = () => {
+    window.__moves = 0;
+    for (const m of ['moveBefore', 'insertBefore']) {
+        const f = Element.prototype[m];
+        if (f)
+            Element.prototype[m] = function (...a) {
+                if (this.matches?.('.board')) window.__moves++;
+                return f.apply(this, a);
+            };
+    }
+};
 // Once every board's cells and height have held still for 400ms (longer than the engine's 150ms waits for a
 // resize to rest, so a measure still due resets it); 4s without that fails
 const steady = async (page) => {
     for (let last = '', since = Date.now(), end = Date.now() + 4000; Date.now() < end; await sleep(100)) {
-        const now = await page.evaluate(() => [...document.querySelectorAll('.board')].map((b) => `${b.offsetHeight}:${[...b.querySelectorAll(':scope > .panel')].map((p) => p.style.cssText).join()}`).join('|'));
+        const now = await page.evaluate(() =>
+            [...document.querySelectorAll('.board')]
+                .map((b) => `${b.offsetHeight}:${[...b.querySelectorAll(':scope > .panel')].map((p) => p.style.cssText).join()}`)
+                .join('|'),
+        );
         if (now !== last) [last, since] = [now, Date.now()];
         else if (Date.now() - since >= 400) return;
     }
     throw new Error('the boards never held still for 400ms within 4s');
 };
-const center = async (page, id) => { await page.evaluate((id) => document.getElementById(id).scrollIntoView({ block: 'center' }), id); await sleep(150); };
+const center = async (page, id) => {
+    await page.evaluate((id) => document.getElementById(id).scrollIntoView({ block: 'center' }), id);
+    await sleep(150);
+};
 // Made shorter than what it holds by the keyboard, as a visitor would, so its body scrolls inside
 // (Nexus's Dev Core, marked data-tall, is as tall as its content by default)
-const squeeze = async (page, id, n = 10) => { await page.focus(`#${id} > .panel-edge[data-dir="se"]`); for (let i = 0; i < n; i++) await page.keyboard.press('ArrowUp'); await sleep(300); };
+const squeeze = async (page, id, n = 10) => {
+    await page.focus(`#${id} > .panel-edge[data-dir="se"]`);
+    for (let i = 0; i < n; i++) await page.keyboard.press('ArrowUp');
+    await sleep(300);
+};
 async function drag(page, sel, dx, dy, { hold, before } = {}) {
     const box = await page.locator(sel).boundingBox();
-    const x = box.x + box.width / 2, y = box.y + Math.min(box.height / 2, 20);
+    const x = box.x + box.width / 2,
+        y = box.y + Math.min(box.height / 2, 20);
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x + 6, y + 6);
@@ -95,7 +138,9 @@ const TESTS = {
     async 'a plain click arranges nothing'(browser) {
         const { page, errors } = await open(browser, WIDE, { init: countMoves });
         await center(page, 'mobile');
-        await page.evaluate(() => { window.__moves = 0; });
+        await page.evaluate(() => {
+            window.__moves = 0;
+        });
         await page.click('#mobile .panel-head h2');
         assert.equal(await arranging(page), false);
         assert.equal(await saved(page), null);
@@ -116,7 +161,10 @@ const TESTS = {
     },
     async 'a drop after autoscrolling keeps the page where it is'(browser) {
         const { page, errors } = await open(browser);
-        await page.evaluate(() => { const p = document.getElementById('mobile'); scrollTo({ top: p.getBoundingClientRect().top + scrollY - 300, behavior: 'instant' }); });
+        await page.evaluate(() => {
+            const p = document.getElementById('mobile');
+            scrollTo({ top: p.getBoundingClientRect().top + scrollY - 300, behavior: 'instant' });
+        });
         await sleep(200);
         const h = await page.locator('#mobile .panel-head').boundingBox();
         await page.mouse.move(h.x + 120, h.y + 20);
@@ -133,7 +181,10 @@ const TESTS = {
     },
     async 'autoscroll runs while the pointer rests at the edge'(browser) {
         const { page, errors } = await open(browser);
-        await page.evaluate(() => { const h = document.querySelector('#dev-core .panel-head').getBoundingClientRect(); scrollBy({ top: h.top - 20, behavior: 'instant' }); });
+        await page.evaluate(() => {
+            const h = document.querySelector('#dev-core .panel-head').getBoundingClientRect();
+            scrollBy({ top: h.top - 20, behavior: 'instant' });
+        });
         await sleep(200);
         const h = await page.locator('#dev-core .panel-head').boundingBox();
         const y0 = await page.evaluate(() => scrollY);
@@ -142,7 +193,10 @@ const TESTS = {
         await page.mouse.move(h.x + 60, h.y + 5); // starts the drag at the top edge, then rests
         const t0 = Date.now();
         let moved = 0;
-        while (moved <= 100 && Date.now() - t0 < 3000) { await sleep(100); moved = y0 - (await page.evaluate(() => scrollY)); }
+        while (moved <= 100 && Date.now() - t0 < 3000) {
+            await sleep(100);
+            moved = y0 - (await page.evaluate(() => scrollY));
+        }
         // The pace, timed in the page between two samples once it's running (a clock started out here
         // misses whatever scrolled before it, so a busy machine read fast)
         const sample = () => page.evaluate(() => [scrollY, performance.now()]);
@@ -162,16 +216,26 @@ const TESTS = {
         await center(page, 'stack');
         const cdp = await ctx.newCDPSession(page);
         const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([id, x, y]) => ({ id, x, y })) });
-        const a = await page.locator('#stack .panel-head').boundingBox(), b = await page.locator('#signals .panel-head').boundingBox();
+        const a = await page.locator('#stack .panel-head').boundingBox(),
+            b = await page.locator('#signals .panel-head').boundingBox();
         const stack = await cells(page, 'stack');
-        const A = [1, a.x + 100, a.y + 20], B = [2, b.x + 100, b.y + 20];
-        await touch('touchStart', [A]); await sleep(100);
-        await touch('touchStart', [A, B]); await sleep(700);
+        const A = [1, a.x + 100, a.y + 20],
+            B = [2, b.x + 100, b.y + 20];
+        await touch('touchStart', [A]);
+        await sleep(100);
+        await touch('touchStart', [A, B]);
+        await sleep(700);
         assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.is-dragging')].map((p) => p.id)), ['stack']);
-        await touch('touchMove', [[1, A[1] + 160, A[2]], [2, B[1] - 60, B[2]]]); await sleep(100);
-        await touch('touchMove', [[1, A[1] + 160, A[2]]]); await sleep(200); // finger 2 lifts: it's no longer listed
+        await touch('touchMove', [
+            [1, A[1] + 160, A[2]],
+            [2, B[1] - 60, B[2]],
+        ]);
+        await sleep(100);
+        await touch('touchMove', [[1, A[1] + 160, A[2]]]);
+        await sleep(200); // finger 2 lifts: it's no longer listed
         assert.equal(await arranging(page), true, 'lifting the second finger ends nothing');
-        await touch('touchEnd', []); await sleep(300);
+        await touch('touchEnd', []);
+        await sleep(300);
         assert.ok((await cells(page, 'stack'))[0] > stack[0], "the first finger's move lands");
         assert.equal(await arranging(page), false);
         return errors;
@@ -181,17 +245,25 @@ const TESTS = {
         await center(page, 'mobile');
         const cdp = await ctx.newCDPSession(page);
         const a = await page.locator('#mobile .panel-head').boundingBox();
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: a.x + 100, y: a.y + 20 }] }); await sleep(700);
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: a.x + 300, y: a.y + 20 }] }); await sleep(100);
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] }); await sleep(300);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: a.x + 100, y: a.y + 20 }] });
+        await sleep(700);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: a.x + 300, y: a.y + 20 }] });
+        await sleep(100);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+        await sleep(300);
         assert.equal(await saved(page), null);
         assert.equal(await arranging(page), false);
         return errors;
     },
     async 'hiding a panel moves no other in the DOM, even without moveBefore'(browser) {
-        const { page, errors } = await open(browser, WIDE, { init: () => { delete Element.prototype.moveBefore; } });
+        const { page, errors } = await open(browser, WIDE, {
+            init: () => {
+                delete Element.prototype.moveBefore;
+            },
+        });
         await page.evaluate(`(${countMoves})()`);
-        for (const id of ['meme-2', 'meme-1', 'dev-core']) await page.evaluate((id) => document.querySelector(`#${id} > :is(.panel-head, .panel-grab) .panel-close`).click(), id);
+        for (const id of ['meme-2', 'meme-1', 'dev-core'])
+            await page.evaluate((id) => document.querySelector(`#${id} > :is(.panel-head, .panel-grab) .panel-close`).click(), id);
         for (let i = 0; i < 3; i++) await page.evaluate(() => document.querySelector('.board-menu button').click());
         assert.equal(await page.evaluate(() => window.__moves), 0);
         assert.equal(await page.evaluate(() => document.querySelectorAll('.panel[hidden]').length), 0);
@@ -202,7 +274,8 @@ const TESTS = {
         await center(page, 'mobile');
         const h0 = (await cells(page, 'mobile'))[3];
         const c = await page.locator('#mobile .panel-edge[data-dir="se"]').boundingBox();
-        const x = c.x + c.width / 2, y = c.y + c.height / 2;
+        const x = c.x + c.width / 2,
+            y = c.y + c.height / 2;
         await page.mouse.click(x, y); // one click: nothing
         await page.mouse.down({ clickCount: 2 }); // the second press of a pair...
         await page.mouse.move(x, y - 100, { steps: 6 }); // ...turns into a drag
@@ -228,7 +301,14 @@ const TESTS = {
         return errors;
     },
     async 'a machine caught struggling before the board loads gets the lean board'(browser) {
-        const init = () => { const t = setInterval(() => { if (document.body) { document.body.classList.add('zp-motion-throttled'); clearInterval(t); } }, 1); };
+        const init = () => {
+            const t = setInterval(() => {
+                if (document.body) {
+                    document.body.classList.add('zp-motion-throttled');
+                    clearInterval(t);
+                }
+            }, 1);
+        };
         const { page, errors } = await open(browser, WIDE, { init, delayBoard: 600 });
         await sleep(400);
         assert.equal(await page.evaluate(() => document.querySelector('.board').classList.contains('is-lean')), true);
@@ -240,7 +320,10 @@ const TESTS = {
         await page.focus('#signals .panel-edge[data-dir="se"]');
         await page.keyboard.press('Enter');
         await sleep(200);
-        const [sh, ch] = await page.evaluate(() => { const b = document.querySelector('#signals .panel-body'); return [b.scrollHeight, b.clientHeight]; });
+        const [sh, ch] = await page.evaluate(() => {
+            const b = document.querySelector('#signals .panel-body');
+            return [b.scrollHeight, b.clientHeight];
+        });
         assert.ok(sh <= ch, `scrollHeight ${sh} > clientHeight ${ch}`);
         return errors;
     },
@@ -250,21 +333,38 @@ const TESTS = {
             const { ctx, page, errors } = await open(browser, opts);
             all.push(...errors);
             const at = `${opts.viewport.width}px`;
-            const body = () => page.evaluate(() => { const b = document.querySelector('#dev-core .panel-body'); return [b.scrollTop, b.scrollHeight - b.clientHeight]; });
+            const body = () =>
+                page.evaluate(() => {
+                    const b = document.querySelector('#dev-core .panel-body');
+                    return [b.scrollTop, b.scrollHeight - b.clientHeight];
+                });
             await squeeze(page, 'dev-core');
             assert.ok((await body())[1] > 0, `${at}: Dev Core shows all it holds, so this case tests nothing`);
-            await page.evaluate(() => { const b = document.querySelector('#dev-core .panel-body').getBoundingClientRect(); scrollBy({ top: b.top - 100, behavior: 'instant' }); });
+            await page.evaluate(() => {
+                const b = document.querySelector('#dev-core .panel-body').getBoundingClientRect();
+                scrollBy({ top: b.top - 100, behavior: 'instant' });
+            });
             await sleep(200);
             const box = await page.locator('#dev-core .panel-body').boundingBox();
             const [x, y] = [box.x + box.width / 2, box.y + 150];
             const y0 = await page.evaluate(() => scrollY);
             // A finger swipes up (CDP touch events; a synthesized scroll gesture moves nothing headless), a mouse wheels
-            const cdp = opts.hasTouch && await ctx.newCDPSession(page);
+            const cdp = opts.hasTouch && (await ctx.newCDPSession(page));
             const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
             for (let n = 0; n < 4; n++) {
-                if (!cdp) { for (let i = 0; i < 3; i++) { await page.mouse.move(x, y); await page.mouse.wheel(0, 250); await sleep(60); } continue; }
+                if (!cdp) {
+                    for (let i = 0; i < 3; i++) {
+                        await page.mouse.move(x, y);
+                        await page.mouse.wheel(0, 250);
+                        await sleep(60);
+                    }
+                    continue;
+                }
                 await touch('touchStart', [{ x, y: y + 200 }]);
-                for (let i = 1; i <= 10; i++) { await touch('touchMove', [{ x, y: y + 200 - i * 25 }]); await sleep(16); }
+                for (let i = 1; i <= 10; i++) {
+                    await touch('touchMove', [{ x, y: y + 200 - i * 25 }]);
+                    await sleep(16);
+                }
                 await touch('touchEnd', []);
                 await sleep(400);
             }
@@ -302,20 +402,32 @@ const TESTS = {
     },
     async 'a panel marked data-collapsed starts as its title bar and opens to its content'(browser) {
         // Mark Rig before board.js reads the markup
-        const init = () => new MutationObserver((_, mo) => { const p = document.getElementById('rig'); if (p) { p.dataset.collapsed = ''; mo.disconnect(); } })
-            .observe(document, { childList: true, subtree: true });
+        const init = () =>
+            new MutationObserver((_, mo) => {
+                const p = document.getElementById('rig');
+                if (p) {
+                    p.dataset.collapsed = '';
+                    mo.disconnect();
+                }
+            }).observe(document, { childList: true, subtree: true });
         const all = [];
         for (const opts of [WIDE, PHONE]) {
             const { page, errors } = await open(browser, opts, { init });
             all.push(...errors);
             const at = `${opts.viewport.width}px`;
-            const rig = () => page.evaluate(() => {
-                const p = document.getElementById('rig'), row = parseFloat(getComputedStyle(p.parentElement).gridAutoRows);
-                const head = p.querySelector('.panel-head').offsetHeight + 2 * parseFloat(getComputedStyle(p).marginTop) + p.offsetHeight - p.clientHeight;
-                const body = p.querySelector('.panel-body');
-                return { collapsed: p.classList.contains('is-collapsed'), slack: +p.style.getPropertyValue('--h') - head / row, over: body.scrollHeight - body.clientHeight,
-                    capped: +p.style.getPropertyValue('--h') >= Math.floor(innerHeight / row) };
-            });
+            const rig = () =>
+                page.evaluate(() => {
+                    const p = document.getElementById('rig'),
+                        row = parseFloat(getComputedStyle(p.parentElement).gridAutoRows);
+                    const head = p.querySelector('.panel-head').offsetHeight + 2 * parseFloat(getComputedStyle(p).marginTop) + p.offsetHeight - p.clientHeight;
+                    const body = p.querySelector('.panel-body');
+                    return {
+                        collapsed: p.classList.contains('is-collapsed'),
+                        slack: +p.style.getPropertyValue('--h') - head / row,
+                        over: body.scrollHeight - body.clientHeight,
+                        capped: +p.style.getPropertyValue('--h') >= Math.floor(innerHeight / row),
+                    };
+                });
             const start = await rig();
             assert.ok(start.collapsed && start.slack >= 0 && start.slack < 1, `${at}: starts as a tight title bar ${JSON.stringify(start)}`);
             assert.equal(await saved(page, opts === WIDE ? '' : 'phone'), null, `${at}: the default saves nothing`);
@@ -334,21 +446,32 @@ const TESTS = {
     },
     async "a fold eases open and shut where CSS can't animate it (Firefox, Safari)"(browser) {
         // Chromium playing a browser without interpolate-size
-        const init = () => { const s = CSS.supports.bind(CSS); CSS.supports = (...a) => (String(a[0]).startsWith('interpolate-size') ? false : s(...a)); };
+        const init = () => {
+            const s = CSS.supports.bind(CSS);
+            CSS.supports = (...a) => (String(a[0]).startsWith('interpolate-size') ? false : s(...a));
+        };
         const { page, errors } = await open(browser, WIDE, { init, motion: 'no-preference' });
         // ...where <details> snaps open and shut, as it does there
         await page.addStyleTag({ content: '::details-content { transition: none !important; }' });
-        const heights = (click) => page.evaluate(async (click) => {
-            const fold = document.querySelector('#rig details.fold'), out = [];
-            if (click) fold.querySelector('summary').click();
-            for (let t = 0; t < 6; t++) { out.push(Math.round(fold.getBoundingClientRect().height)); await new Promise((r) => setTimeout(r, 90)); }
-            return { out, open: fold.open };
-        }, click);
+        const heights = (click) =>
+            page.evaluate(async (click) => {
+                const fold = document.querySelector('#rig details.fold'),
+                    out = [];
+                if (click) fold.querySelector('summary').click();
+                for (let t = 0; t < 6; t++) {
+                    out.push(Math.round(fold.getBoundingClientRect().height));
+                    await new Promise((r) => setTimeout(r, 90));
+                }
+                return { out, open: fold.open };
+            }, click);
         const shut = (await heights(false)).out[0];
         const opening = await heights(true);
         assert.ok(opening.open && opening.out.some((h) => h > shut + 5 && h < opening.out[5] - 5), `no in-between heights opening: ${opening.out}`);
         const closing = await heights(true);
-        assert.ok(closing.out.some((h) => h < opening.out[5] - 5 && h > shut + 5), `no in-between heights closing: ${closing.out}`);
+        assert.ok(
+            closing.out.some((h) => h < opening.out[5] - 5 && h > shut + 5),
+            `no in-between heights closing: ${closing.out}`,
+        );
         await sleep(200);
         assert.equal(await page.evaluate(() => document.querySelector('#rig details.fold').open), false, 'ends closed');
         return errors;
@@ -363,10 +486,14 @@ const TESTS = {
                 await card.hover();
                 await settled(card); // its lift and the tooltip's move
                 const bad = await card.evaluate((c) => {
-                    const tip = c.querySelector('.card-tooltip'), r = tip.getBoundingClientRect();
-                    const box = c.closest('.panel-body').getBoundingClientRect(), out = [];
-                    if (r.top < Math.max(box.top, 0) - 0.5 || r.bottom > Math.min(box.bottom, innerHeight) + 0.5) out.push(`cut ${Math.round(r.top)}-${Math.round(r.bottom)} vs ${Math.round(box.top)}-${Math.round(box.bottom)}`);
-                    if (r.left < box.left - 0.5 || r.right > box.right + 0.5) out.push(`cut at the side ${Math.round(r.left)}-${Math.round(r.right)} vs ${Math.round(box.left)}-${Math.round(box.right)}`);
+                    const tip = c.querySelector('.card-tooltip'),
+                        r = tip.getBoundingClientRect();
+                    const box = c.closest('.panel-body').getBoundingClientRect(),
+                        out = [];
+                    if (r.top < Math.max(box.top, 0) - 0.5 || r.bottom > Math.min(box.bottom, innerHeight) + 0.5)
+                        out.push(`cut ${Math.round(r.top)}-${Math.round(r.bottom)} vs ${Math.round(box.top)}-${Math.round(box.bottom)}`);
+                    if (r.left < box.left - 0.5 || r.right > box.right + 0.5)
+                        out.push(`cut at the side ${Math.round(r.left)}-${Math.round(r.right)} vs ${Math.round(box.left)}-${Math.round(box.right)}`);
                     tip.style.pointerEvents = 'auto'; // it ignores the pointer; ask what paints on top at its middle
                     const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
                     tip.style.removeProperty('pointer-events');
@@ -375,7 +502,10 @@ const TESTS = {
                 });
                 assert.equal(bad, '', `${opts.viewport.width}px: ${await card.locator('.card-title').textContent()}'s tooltip: ${bad}`);
             }
-            const [sw, cw] = await page.evaluate(() => { const b = document.querySelector('#cc-cards .panel-body'); return [b.scrollWidth, b.clientWidth]; });
+            const [sw, cw] = await page.evaluate(() => {
+                const b = document.querySelector('#cc-cards .panel-body');
+                return [b.scrollWidth, b.clientWidth];
+            });
             assert.ok(sw <= cw, `${opts.viewport.width}px: the card panel scrolls sideways (${sw} > ${cw})`);
             await page.context().close();
         }
@@ -383,27 +513,44 @@ const TESTS = {
     },
     async 'at a narrower desktop window the default rows grow to their content'(browser) {
         const all = [];
-        for (const [path, viewport] of [['/nexus.html', { width: 1100, height: 1000 }], ['/financehub.html', { width: 1280, height: 720 }]]) {
+        for (const [path, viewport] of [
+            ['/nexus.html', { width: 1100, height: 1000 }],
+            ['/financehub.html', { width: 1280, height: 720 }],
+        ]) {
             const { page, errors } = await open(browser, { viewport }, { path });
             all.push(...errors);
-            const short = await page.evaluate(() => [...document.querySelectorAll('.board > .panel:not(.panel-media):not(.is-collapsed):not([hidden])')].flatMap((p) => {
-                const b = p.querySelector('.panel-body'), row = parseFloat(getComputedStyle(p.parentElement).gridAutoRows);
-                const capped = +p.style.getPropertyValue('--h') >= Math.floor(innerHeight / row);
-                return b.scrollHeight - b.clientHeight > 1 && !capped ? [`${p.id} ${b.scrollHeight - b.clientHeight}px`] : [];
-            }));
+            const short = await page.evaluate(() =>
+                [...document.querySelectorAll('.board > .panel:not(.panel-media):not(.is-collapsed):not([hidden])')].flatMap((p) => {
+                    const b = p.querySelector('.panel-body'),
+                        row = parseFloat(getComputedStyle(p.parentElement).gridAutoRows);
+                    const capped = +p.style.getPropertyValue('--h') >= Math.floor(innerHeight / row);
+                    return b.scrollHeight - b.clientHeight > 1 && !capped ? [`${p.id} ${b.scrollHeight - b.clientHeight}px`] : [];
+                }),
+            );
             assert.deepEqual(short, [], `${path} at ${viewport.width}px: panels scrolling inside`);
             await page.context().close();
         }
         return all;
     },
-    async "storage blocked (cookies off): Finance Hub shows its slides, home's pills fill in, the Lounge's filter works; arrows typed in a field move its cursor, not the slides"(browser) {
+    async "storage blocked (cookies off): Finance Hub shows its slides, home's pills fill in, the Lounge's filter works; arrows typed in a field move its cursor, not the slides"(
+        browser,
+    ) {
         const all = [];
         // Touching localStorage at all throws, as it does with site data blocked
-        const init = () => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Access is denied for this document.', 'SecurityError'); } });
+        const init = () =>
+            Object.defineProperty(window, 'localStorage', {
+                get() {
+                    throw new DOMException('Access is denied for this document.', 'SecurityError');
+                },
+            });
         {
             const { page, errors } = await open(browser, WIDE, { path: '/financehub.html', init });
             all.push(...errors);
-            const at = () => page.evaluate(() => [[...document.querySelectorAll('.slide')].findIndex((s) => s.classList.contains('active-slide')), document.querySelector('.sliderView').offsetHeight > 0]);
+            const at = () =>
+                page.evaluate(() => [
+                    [...document.querySelectorAll('.slide')].findIndex((s) => s.classList.contains('active-slide')),
+                    document.querySelector('.sliderView').offsetHeight > 0,
+                ]);
             assert.deepEqual(await at(), [0, true], 'Finance Hub: [the slide shown, the slider has height]');
             await page.click('#slide-next');
             assert.deepEqual(await at(), [1, true], 'Finance Hub: the next slide');
@@ -411,11 +558,15 @@ const TESTS = {
         }
         {
             const worklinks = { email: 'a@b.c', pills: [{ internal: '/in', external: 'https://example.com/out', internalText: 'In', externalText: 'Out' }] };
-            const route = [(url) => url.pathname.endsWith('/config/worklinks.json'), (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify(worklinks) })];
+            const route = [
+                (url) => url.pathname.endsWith('/config/worklinks.json'),
+                (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify(worklinks) }),
+            ];
             const { page, errors } = await open(browser, WIDE, { path: '/', init, route });
             all.push(...errors);
-            const pills = () => page.evaluate(() => [...document.querySelectorAll('#workLinks .pillBtn')].map((a) => `${a.textContent} ${a.getAttribute('href')}`));
-            assert.deepEqual(await pills(), ['In /in'], "home: the Amazonian pills");
+            const pills = () =>
+                page.evaluate(() => [...document.querySelectorAll('#workLinks .pillBtn')].map((a) => `${a.textContent} ${a.getAttribute('href')}`));
+            assert.deepEqual(await pills(), ['In /in'], 'home: the Amazonian pills');
             await page.evaluate(() => document.getElementById('linkToggle').click());
             assert.deepEqual(await pills(), ['Out https://example.com/out'], 'home: the pills switched to external');
             await page.context().close();
@@ -424,7 +575,10 @@ const TESTS = {
             const { page, errors } = await open(browser, WIDE, { path: '/thelounge.html', init });
             all.push(...errors);
             await page.evaluate(() => document.querySelector('.filter-btn:not([data-category="all"])').click());
-            assert.ok(await page.evaluate(() => document.querySelectorAll('.category-box.is-faded').length > 0), 'the Lounge: a filter fades the other categories');
+            assert.ok(
+                await page.evaluate(() => document.querySelectorAll('.category-box.is-faded').length > 0),
+                'the Lounge: a filter fades the other categories',
+            );
             await page.context().close();
         }
         // Storage working: the chat's field takes its arrows on Finance Hub, the slider stays put
@@ -437,24 +591,47 @@ const TESTS = {
         assert.equal(await page.evaluate(() => document.activeElement.id), 'zp-chat-input', 'the chat field has no focus, so this tests nothing');
         await page.keyboard.press('ArrowLeft');
         await page.keyboard.press('ArrowLeft');
-        assert.equal(await page.evaluate(() => [...document.querySelectorAll('.slide')].findIndex((s) => s.classList.contains('active-slide'))), 0, 'arrows typed in the chat field flipped the slides');
+        assert.equal(
+            await page.evaluate(() => [...document.querySelectorAll('.slide')].findIndex((s) => s.classList.contains('active-slide'))),
+            0,
+            'arrows typed in the chat field flipped the slides',
+        );
         return all.concat(errors);
     },
-    async "Home: Let's Vibe and the Discord button open native dialogs that take focus and give it back, close by Escape, ✕ or the dark around them, and hold the page still"(browser) {
+    async "Home: Let's Vibe and the Discord button open native dialogs that take focus and give it back, close by Escape, ✕ or the dark around them, and hold the page still"(
+        browser,
+    ) {
         const { page, errors } = await open(browser, WIDE, { path: '/' });
-        const state = (id) => page.evaluate((id) => [document.getElementById(id).open, document.activeElement.id || document.activeElement.className, getComputedStyle(document.body).overflowY], id);
-        for (const [opener, id] of [['#openctaPopup', 'ctaPopup'], ['#discordSocial', 'discordPopup']]) {
+        const state = (id) =>
+            page.evaluate(
+                (id) => [
+                    document.getElementById(id).open,
+                    document.activeElement.id || document.activeElement.className,
+                    getComputedStyle(document.body).overflowY,
+                ],
+                id,
+            );
+        for (const [opener, id] of [
+            ['#openctaPopup', 'ctaPopup'],
+            ['#discordSocial', 'discordPopup'],
+        ]) {
             await page.evaluate((s) => document.querySelector(s).scrollIntoView({ block: 'center' }), opener);
             await page.click(opener);
             const shown = await state(id);
             const inside = await page.evaluate((id) => document.getElementById(id).contains(document.activeElement), id);
             // Tab stays in it (the page behind is inert)
             for (let i = 0; i < 12; i++) await page.keyboard.press('Tab');
-            const kept = await page.evaluate((id) => document.getElementById(id).contains(document.activeElement) || document.activeElement === document.body, id);
+            const kept = await page.evaluate(
+                (id) => document.getElementById(id).contains(document.activeElement) || document.activeElement === document.body,
+                id,
+            );
             await page.keyboard.press('Escape');
             const closed = await state(id);
-            assert.deepEqual([shown[0], inside, shown[2], kept, closed[0], closed[1], closed[2]], [true, true, 'hidden', true, false, opener.slice(1), 'visible'],
-                `${id}: [open, focus inside, page held, Tab kept inside, closed by Escape, focus back on its button, page free] ${JSON.stringify([shown, closed])}`);
+            assert.deepEqual(
+                [shown[0], inside, shown[2], kept, closed[0], closed[1], closed[2]],
+                [true, true, 'hidden', true, false, opener.slice(1), 'visible'],
+                `${id}: [open, focus inside, page held, Tab kept inside, closed by Escape, focus back on its button, page free] ${JSON.stringify([shown, closed])}`,
+            );
             // ✕, then the dark around the card
             await page.click(opener);
             await page.click(`#${id} .ctaPopup-close`);
@@ -468,34 +645,62 @@ const TESTS = {
         await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
         await page.focus('#openctaPopup');
         await page.keyboard.press('Enter');
-        while (await page.evaluate(() => document.activeElement.dataset.target) !== 'finance') await page.keyboard.press('Tab');
+        while ((await page.evaluate(() => document.activeElement.dataset.target)) !== 'finance') await page.keyboard.press('Tab');
         await page.keyboard.press('Enter');
-        await page.waitForFunction(() => Math.abs(document.getElementById('finance').getBoundingClientRect().top - 72) < 2, null, { timeout: 3000 }).catch(() => {});
+        await page
+            .waitForFunction(() => Math.abs(document.getElementById('finance').getBoundingClientRect().top - 72) < 2, null, { timeout: 3000 })
+            .catch(() => {});
         const landed = await page.evaluate(() => [document.activeElement.id, Math.round(document.getElementById('finance').getBoundingClientRect().top)]);
         await page.keyboard.press('Tab');
         await sleep(400);
-        const tabbed = await page.evaluate(() => [document.getElementById('finance').contains(document.activeElement), Math.round(document.getElementById('finance').getBoundingClientRect().top)]);
-        assert.deepEqual([landed[0], tabbed[0], Math.abs(tabbed[1] - landed[1]) < 200], ['finance', true, true], `after a pick by keyboard: [focus, the next Tab inside Finance, the page held] ${JSON.stringify([landed, tabbed])}`);
+        const tabbed = await page.evaluate(() => [
+            document.getElementById('finance').contains(document.activeElement),
+            Math.round(document.getElementById('finance').getBoundingClientRect().top),
+        ]);
+        assert.deepEqual(
+            [landed[0], tabbed[0], Math.abs(tabbed[1] - landed[1]) < 200],
+            ['finance', true, true],
+            `after a pick by keyboard: [focus, the next Tab inside Finance, the page held] ${JSON.stringify([landed, tabbed])}`,
+        );
         // A phone on its side: the card is taller than the screen, and scrolls from its top (its ✕ in reach) instead of being cut off above it
         await page.setViewportSize({ width: 844, height: 390 });
         await page.evaluate(() => document.getElementById('openctaPopup').click());
         await sleep(300);
-        const top = await page.evaluate(() => { const d = document.getElementById('ctaPopup'); d.scrollTop = 0; return Math.round(d.querySelector('.ctaPopup-close').getBoundingClientRect().top); });
+        const top = await page.evaluate(() => {
+            const d = document.getElementById('ctaPopup');
+            d.scrollTop = 0;
+            return Math.round(d.querySelector('.ctaPopup-close').getBoundingClientRect().top);
+        });
         assert.ok(top >= 0, `landscape phone: the ✕ sits ${top}px from the screen's top`);
         return errors;
     },
-    async "pictures hold their shape before they arrive (each tag carries its file's width and height), and home's below the first screen wait to load"(browser) {
+    async "pictures hold their shape before they arrive (each tag carries its file's width and height), and home's below the first screen wait to load"(
+        browser,
+    ) {
         const all = [];
         // Each picture's box: with the pictures never arriving, then with them in (scrolled through, so each lazy one loads)
-        const boxes = (page) => page.evaluate(() => [...document.querySelectorAll('img')].filter((i) => !i.closest('.random-meme-fixed') && i.getClientRects().length)
-            .map((i) => { const r = i.getBoundingClientRect(); return `${i.getAttribute('src')} ${i.hasAttribute('width') && i.hasAttribute('height') ? '' : 'no size '}${Math.round(r.width)}x${Math.round(r.height)}`; }));
+        const boxes = (page) =>
+            page.evaluate(() =>
+                [...document.querySelectorAll('img')]
+                    .filter((i) => !i.closest('.random-meme-fixed') && i.getClientRects().length)
+                    .map((i) => {
+                        const r = i.getBoundingClientRect();
+                        return `${i.getAttribute('src')} ${i.hasAttribute('width') && i.hasAttribute('height') ? '' : 'no size '}${Math.round(r.width)}x${Math.round(r.height)}`;
+                    }),
+            );
         for (const path of ['/', '/financehub.html', '/thelounge.html']) {
             const held = await open(browser, WIDE, { path, route: [(url) => /\/assets\/(images|icons)\//.test(url.pathname), () => {}] });
             const waiting = await boxes(held.page);
             await held.page.context().close();
             const { page, errors } = await open(browser, WIDE, { path });
             all.push(...errors);
-            await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += innerHeight / 2) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); } scrollTo(0, 0); });
+            await page.evaluate(async () => {
+                for (let y = 0; y < document.body.scrollHeight; y += innerHeight / 2) {
+                    scrollTo(0, y);
+                    await new Promise((r) => setTimeout(r, 60));
+                }
+                scrollTo(0, 0);
+            });
             await sleep(800);
             const arrived = await boxes(page);
             const off = waiting.filter((b, i) => b !== arrived[i] || b.includes('no size')).map((b) => `${b} -> ${arrived[waiting.indexOf(b)]}`);
@@ -506,34 +711,76 @@ const TESTS = {
         // past its side until it's swiped
         const { page, errors } = await open(browser, WIDE, { path: '/' });
         all.push(...errors);
-        const waiting = () => page.evaluate(() => [...document.querySelectorAll('.board img')].filter((i) => !(i.complete && i.naturalWidth)).map((i) => i.getAttribute('src').split('/').pop()));
+        const waiting = () =>
+            page.evaluate(() =>
+                [...document.querySelectorAll('.board img')].filter((i) => !(i.complete && i.naturalWidth)).map((i) => i.getAttribute('src').split('/').pop()),
+            );
         const first = (await waiting()).length;
-        await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += innerHeight / 2) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 80)); } });
+        await page.evaluate(async () => {
+            for (let y = 0; y < document.body.scrollHeight; y += innerHeight / 2) {
+                scrollTo(0, y);
+                await new Promise((r) => setTimeout(r, 80));
+            }
+        });
         await sleep(600);
-        const unswiped = await page.evaluate(() => [...document.querySelectorAll('.board img')].filter((i) => !(i.complete && i.naturalWidth))
-            .filter((i) => { const c = i.closest('.card-scroll-container')?.getBoundingClientRect(), r = i.getBoundingClientRect(); return !c || (r.left < c.right && r.right > c.left); }).length);
-        await page.evaluate(() => { const c = document.querySelector('.card-scroll-container'); c.scrollIntoView({ block: 'center' }); c.scrollLeft = c.scrollWidth; });
+        const unswiped = await page.evaluate(
+            () =>
+                [...document.querySelectorAll('.board img')]
+                    .filter((i) => !(i.complete && i.naturalWidth))
+                    .filter((i) => {
+                        const c = i.closest('.card-scroll-container')?.getBoundingClientRect(),
+                            r = i.getBoundingClientRect();
+                        return !c || (r.left < c.right && r.right > c.left);
+                    }).length,
+        );
+        await page.evaluate(() => {
+            const c = document.querySelector('.card-scroll-container');
+            c.scrollIntoView({ block: 'center' });
+            c.scrollLeft = c.scrollWidth;
+        });
         await sleep(800);
-        assert.deepEqual([first > 0, unswiped, await waiting()], [true, 0, []], `home's board pictures: [some waited at first (${first}), any in view still waiting once scrolled, any waiting once the carousel is swiped]`);
+        assert.deepEqual(
+            [first > 0, unswiped, await waiting()],
+            [true, 0, []],
+            `home's board pictures: [some waited at first (${first}), any in view still waiting once scrolled, any waiting once the carousel is swiped]`,
+        );
         return all.concat(errors);
     },
-    async "Video.js loads with the first video meme, its stylesheet where it sat in the head; a page dealt only pictures fetches neither"(browser) {
+    async 'Video.js loads with the first video meme, its stylesheet where it sat in the head; a page dealt only pictures fetches neither'(browser) {
         const all = [];
         const webm = fs.readdirSync(path.join(__dirname, '..', 'public', 'assets', 'memes')).find((f) => f.endsWith('.webm'));
         for (const meme of ['/assets/images/Image_not_available.webp', `/assets/memes/${webm}`]) {
-            const route = [(url) => url.pathname.endsWith('/meme-list.json'), (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify([meme]) })];
+            const route = [
+                (url) => url.pathname.endsWith('/meme-list.json'),
+                (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify([meme]) }),
+            ];
             const { page, errors } = await open(browser, WIDE, { path: '/thelounge.html', route });
             all.push(...errors);
             await center(page, 'meme-1');
             await sleep(1500);
-            const got = await page.evaluate(() => [performance.getEntriesByType('resource').filter((r) => r.name.includes('/videojs/')).map((r) => r.name.split('/').pop()).sort(),
-                [...document.querySelectorAll('link[rel=stylesheet]')].map((l) => l.getAttribute('href').split('/').pop()).filter((h) => /video-js|meme-video/.test(h)), !!document.querySelector('#meme-1 .video-js')]);
-            assert.deepEqual(got, meme.endsWith('.webm') ? [['video-js.min.css', 'video.min.js'], ['video-js.min.css', 'meme-video.css'], true] : [[], ['meme-video.css'], false], `${meme}: [fetched, sheet order, a player]`);
+            const got = await page.evaluate(() => [
+                performance
+                    .getEntriesByType('resource')
+                    .filter((r) => r.name.includes('/videojs/'))
+                    .map((r) => r.name.split('/').pop())
+                    .sort(),
+                [...document.querySelectorAll('link[rel=stylesheet]')]
+                    .map((l) => l.getAttribute('href').split('/').pop())
+                    .filter((h) => /video-js|meme-video/.test(h)),
+                !!document.querySelector('#meme-1 .video-js'),
+            ]);
+            assert.deepEqual(
+                got,
+                meme.endsWith('.webm') ? [['video-js.min.css', 'video.min.js'], ['video-js.min.css', 'meme-video.css'], true] : [[], ['meme-video.css'], false],
+                `${meme}: [fetched, sheet order, a player]`,
+            );
             await page.context().close();
         }
         return all;
     },
-    async "Home: a box's ↺ doesn't throw the page back up: measuring holds the board's height, so a page scrolled to its end isn't cut short under the visitor"(browser) {
+    async "Home: a box's ↺ doesn't throw the page back up: measuring holds the board's height, so a page scrolled to its end isn't cut short under the visitor"(
+        browser,
+    ) {
         const all = [];
         // Doshus's case (2026-10-17): the Lounge's sites block stretched (its box grows, Finance sits lower), the chart block taller, the
         // page scrolled to its end. Finance's ↺ re-measures the page, which renders the markup's cells for a moment: the page was cut
@@ -542,7 +789,10 @@ const TESTS = {
         for (const motion of ['reduce', 'no-preference']) {
             const { page, errors } = await open(browser, WIDE, { path: '/', motion });
             all.push(...errors);
-            for (const [id, n] of [['lg-sites', 30], ['fin-chart', 6]]) {
+            for (const [id, n] of [
+                ['lg-sites', 30],
+                ['fin-chart', 6],
+            ]) {
                 await page.focus(`#${id} > .panel-edge[data-dir="se"]`);
                 for (let i = 0; i < n; i++) await page.keyboard.press('ArrowDown');
             }
@@ -550,27 +800,58 @@ const TESTS = {
             await steady(page);
             await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
             await sleep(300);
-            await page.evaluate(() => { window.__seen = []; const g = Element.prototype.getBoundingClientRect;
-                Element.prototype.getBoundingClientRect = function () { window.__seen.push(scrollY); return g.call(this); }; });
+            await page.evaluate(() => {
+                window.__seen = [];
+                const g = Element.prototype.getBoundingClientRect;
+                Element.prototype.getBoundingClientRect = function () {
+                    window.__seen.push(scrollY);
+                    return g.call(this);
+                };
+            });
             await page.evaluate(() => [...document.querySelectorAll('#finance > .panel-head .board-tools button')].find((b) => b.textContent === '↺').click());
             await sleep(800);
-            const [lowest, end, bottom, blank] = await page.evaluate(() => { const body = document.querySelector('#finance > .panel-body');
-                return [Math.round(Math.min(...window.__seen)), Math.round(scrollY), document.documentElement.scrollHeight - innerHeight,
-                    Math.round(body.getBoundingClientRect().bottom - body.querySelector('.board').getBoundingClientRect().bottom - parseFloat(getComputedStyle(body).paddingBottom))]; });
-            assert.deepEqual([lowest, end, blank < 32], [end, bottom, true], `${motion}: [the lowest scroll the board's reads saw, where it ended, the box holding its blocks (${blank}px under them)] (the page's end is ${bottom})`);
+            const [lowest, end, bottom, blank] = await page.evaluate(() => {
+                const body = document.querySelector('#finance > .panel-body');
+                return [
+                    Math.round(Math.min(...window.__seen)),
+                    Math.round(scrollY),
+                    document.documentElement.scrollHeight - innerHeight,
+                    Math.round(
+                        body.getBoundingClientRect().bottom -
+                            body.querySelector('.board').getBoundingClientRect().bottom -
+                            parseFloat(getComputedStyle(body).paddingBottom),
+                    ),
+                ];
+            });
+            assert.deepEqual(
+                [lowest, end, blank < 32],
+                [end, bottom, true],
+                `${motion}: [the lowest scroll the board's reads saw, where it ended, the box holding its blocks (${blank}px under them)] (the page's end is ${bottom})`,
+            );
             await page.context().close();
         }
         return all;
     },
-    async "a window narrowed within its tier, the page at its end: measuring holds the page's height there too (the Lounge on a phone, Nexus on a Fold)"(browser) {
+    async "a window narrowed within its tier, the page at its end: measuring holds the page's height there too (the Lounge on a phone, Nexus on a Fold)"(
+        browser,
+    ) {
         const all = [];
-        for (const [opts, path] of [[PHONE, '/thelounge'], [FOLD, '/nexus']]) {
+        for (const [opts, path] of [
+            [PHONE, '/thelounge'],
+            [FOLD, '/nexus'],
+        ]) {
             const { page, errors } = await open(browser, opts, { path });
             all.push(...errors);
             await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
             await sleep(300);
-            await page.evaluate(() => { window.__seen = []; const g = Element.prototype.getBoundingClientRect;
-                Element.prototype.getBoundingClientRect = function () { window.__seen.push(scrollY); return g.call(this); }; });
+            await page.evaluate(() => {
+                window.__seen = [];
+                const g = Element.prototype.getBoundingClientRect;
+                Element.prototype.getBoundingClientRect = function () {
+                    window.__seen.push(scrollY);
+                    return g.call(this);
+                };
+            });
             await page.setViewportSize({ width: opts.viewport.width - 20, height: opts.viewport.height });
             await sleep(800);
             await steady(page);
@@ -582,7 +863,8 @@ const TESTS = {
     },
     async "Home: the Bitcoin chart hears its block resize (CoinGecko's widget redraws to its width only on the window's resize)"(browser) {
         // A stand-in for the widget (the suite keeps outside hosts blocked) that counts the window's resizes, as the real one redraws on them
-        const stub = 'customElements.define("gecko-coin-price-chart-widget", class extends HTMLElement { connectedCallback() { window.__redraws = 0; addEventListener("resize", () => window.__redraws++); } });';
+        const stub =
+            'customElements.define("gecko-coin-price-chart-widget", class extends HTMLElement { connectedCallback() { window.__redraws = 0; addEventListener("resize", () => window.__redraws++); } });';
         const route = [(url) => url.hostname === 'widgets.coingecko.com', (r) => r.fulfill({ contentType: 'text/javascript', body: stub })];
         const { page, errors } = await open(browser, WIDE, { path: '/', route });
         await center(page, 'fin-chart');
@@ -590,13 +872,20 @@ const TESTS = {
         await page.focus('#fin-chart > .panel-edge[data-dir="se"]');
         for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft');
         await sleep(600);
-        assert.ok(await page.evaluate(() => window.__redraws) > before, `the chart heard no resize when its block narrowed (${before} before)`);
+        assert.ok((await page.evaluate(() => window.__redraws)) > before, `the chart heard no resize when its block narrowed (${before} before)`);
         await steady(page);
         // Those resizes leave the window's width as it was, so no board measures again for them, nor for a window only made shorter
         // (a phone's address bar, devtools docked below)
-        await page.evaluate(() => { window.__measured = 0; const count = new MutationObserver((m) => { window.__measured += m.length; });
-            document.querySelectorAll('.board').forEach((b) => count.observe(b, { attributeFilter: ['style'] })); });
-        await page.evaluate(() => { for (let i = 0; i < 3; i++) dispatchEvent(new Event('resize')); });
+        await page.evaluate(() => {
+            window.__measured = 0;
+            const count = new MutationObserver((m) => {
+                window.__measured += m.length;
+            });
+            document.querySelectorAll('.board').forEach((b) => count.observe(b, { attributeFilter: ['style'] }));
+        });
+        await page.evaluate(() => {
+            for (let i = 0; i < 3; i++) dispatchEvent(new Event('resize'));
+        });
         await page.setViewportSize({ width: WIDE.viewport.width, height: WIDE.viewport.height - 200 });
         await sleep(600);
         assert.equal(await page.evaluate(() => window.__measured), 0, 'board style changes after resizes that kept the width');
@@ -604,8 +893,11 @@ const TESTS = {
     },
     async "the 404 page, served at a missing address however deep, is styled and links to the site's pages"(browser) {
         const { page, errors } = await open(browser, WIDE, { path: '/a/b/nope' });
-        const got = await page.evaluate(() => [getComputedStyle(document.body).fontFamily.split(',')[0], getComputedStyle(document.querySelector('.sticky-footer')).position,
-            [...document.querySelectorAll('.footer-nav a')].map((a) => new URL(a.href).pathname)]);
+        const got = await page.evaluate(() => [
+            getComputedStyle(document.body).fontFamily.split(',')[0],
+            getComputedStyle(document.querySelector('.sticky-footer')).position,
+            [...document.querySelectorAll('.footer-nav a')].map((a) => new URL(a.href).pathname),
+        ]);
         assert.deepEqual(got, ['"Nata Sans"', 'fixed', ['/', '/thelounge', '/financehub', '/nexus']], '[font, footer, links]');
         return errors;
     },
@@ -614,7 +906,10 @@ const TESTS = {
         const { page, errors } = await open(browser, WIDE, { init, motion: 'no-preference', path: '/financehub.html' });
         await page.click('#nw-budget .panel-collapse');
         await sleep(1600); // past the glide
-        const [view, slide] = await page.evaluate(() => [document.querySelector('.sliderView').getBoundingClientRect().height, document.querySelector('.slide.active-slide').offsetHeight]);
+        const [view, slide] = await page.evaluate(() => [
+            document.querySelector('.sliderView').getBoundingClientRect().height,
+            document.querySelector('.slide.active-slide').offsetHeight,
+        ]);
         assert.ok(Math.abs(view - slide) < 2, `the window is ${Math.round(view)}px on a ${slide}px slide`);
         return errors;
     },
@@ -636,7 +931,11 @@ const TESTS = {
     },
     async 'a first-row card or link button lifting on hover keeps its whole border in view'(browser) {
         const all = [];
-        for (const [path, sel] of [['/financehub.html', '#cc-cards .ccCard'], ['/financehub.html', '#cc-tools .qlBtn'], ['/nexus.html', '#rig .qlBtn']]) {
+        for (const [path, sel] of [
+            ['/financehub.html', '#cc-cards .ccCard'],
+            ['/financehub.html', '#cc-tools .qlBtn'],
+            ['/nexus.html', '#rig .qlBtn'],
+        ]) {
             const { page, errors } = await open(browser, { viewport: { width: 696, height: 824 } }, { path });
             all.push(...errors);
             const first = page.locator(sel).first();
@@ -659,7 +958,8 @@ const TESTS = {
         await page.mouse.move(b.x + b.width / 2, b.y + b.height + 12); // into the gap above the next row
         await sleep(60);
         const r = await card.evaluate((c) => {
-            const tip = c.querySelector('.card-tooltip'), t = tip.getBoundingClientRect();
+            const tip = c.querySelector('.card-tooltip'),
+                t = tip.getBoundingClientRect();
             if (getComputedStyle(tip).visibility !== 'visible') return 'gone already';
             tip.style.pointerEvents = 'auto';
             const top = document.elementFromPoint(t.left + t.width / 2, t.bottom - 6);
@@ -668,15 +968,22 @@ const TESTS = {
         });
         assert.equal(r, 'on top');
         // Back up to a card the pointer left behind: the card now hovered is on top, not the one just left
-        const below = await page.evaluate(() => { const cs = [...document.querySelectorAll('#cc-cards .ccCard')], a = cs[0].getBoundingClientRect();
-            return cs.findIndex((c) => { const r = c.getBoundingClientRect(); return Math.abs(r.left - a.left) < 2 && r.top > a.bottom; }); });
+        const below = await page.evaluate(() => {
+            const cs = [...document.querySelectorAll('#cc-cards .ccCard')],
+                a = cs[0].getBoundingClientRect();
+            return cs.findIndex((c) => {
+                const r = c.getBoundingClientRect();
+                return Math.abs(r.left - a.left) < 2 && r.top > a.bottom;
+            });
+        });
         const lower = page.locator('#cc-cards .ccCard').nth(below);
         await lower.hover();
         await settled(lower);
         await card.hover();
         await sleep(60);
         const mine = await card.evaluate((c) => {
-            const tip = c.querySelector('.card-tooltip'), t = tip.getBoundingClientRect();
+            const tip = c.querySelector('.card-tooltip'),
+                t = tip.getBoundingClientRect();
             tip.style.pointerEvents = 'auto';
             const top = document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2);
             tip.style.removeProperty('pointer-events');
@@ -691,19 +998,31 @@ const TESTS = {
         const top = await page.evaluate(() => document.querySelector('.slideNav').getBoundingClientRect().top);
         assert.ok(top >= 0 && top < 40, `the nav sits at ${Math.round(top)}px`);
         // The stuck wrap's empty sides beside the nav pass the pointer through to the slide below
-        const side = await page.evaluate(() => { const w = document.querySelector('.sliderWrap').getBoundingClientRect(), n = document.querySelector('.slideNav').getBoundingClientRect();
-            return document.elementFromPoint(w.left + (n.left - w.left) / 2, n.top + n.height / 2)?.closest('.sliderWrap') ? 'swallowed' : 'through'; });
+        const side = await page.evaluate(() => {
+            const w = document.querySelector('.sliderWrap').getBoundingClientRect(),
+                n = document.querySelector('.slideNav').getBoundingClientRect();
+            return document.elementFromPoint(w.left + (n.left - w.left) / 2, n.top + n.height / 2)?.closest('.sliderWrap') ? 'swallowed' : 'through';
+        });
         assert.equal(side, 'through');
         // A card's tooltip flips under the card rather than going under the nav
         const card = page.locator('#cc-cards .ccCard').nth(8);
-        await card.evaluate((c) => { document.documentElement.style.scrollBehavior = 'auto'; scrollBy(0, c.getBoundingClientRect().top - 160); });
+        await card.evaluate((c) => {
+            document.documentElement.style.scrollBehavior = 'auto';
+            scrollBy(0, c.getBoundingClientRect().top - 160);
+        });
         await card.hover();
         await settled(card);
-        const [tipTop, navBottom] = await card.evaluate((c) => [c.querySelector('.card-tooltip').getBoundingClientRect().top, document.querySelector('.slideNav').getBoundingClientRect().bottom]);
+        const [tipTop, navBottom] = await card.evaluate((c) => [
+            c.querySelector('.card-tooltip').getBoundingClientRect().top,
+            document.querySelector('.slideNav').getBoundingClientRect().bottom,
+        ]);
         assert.ok(tipTop >= navBottom - 0.5, `the tooltip starts ${Math.round(navBottom - tipTop)}px under the nav`);
         await page.click('.nav-dot[data-slide="4"]');
         await sleep(300);
-        const [nav, view] = await page.evaluate(() => [document.querySelector('.slideNav').getBoundingClientRect().bottom, document.querySelector('.sliderView').getBoundingClientRect().top]);
+        const [nav, view] = await page.evaluate(() => [
+            document.querySelector('.slideNav').getBoundingClientRect().bottom,
+            document.querySelector('.sliderView').getBoundingClientRect().top,
+        ]);
         assert.ok(Math.abs(nav - view) < 2, `the new slide starts ${Math.round(view - nav)}px from the nav`);
         return errors;
     },
@@ -721,17 +1040,25 @@ const TESTS = {
         assert.equal(await page.evaluate(() => scrollY), y, 'focusing the nav scrolled the page');
         const card = page.locator('#cc-cards .ccCard').last();
         // 20px under the stuck nav (it sticks 2rem from the top)
-        await card.evaluate((c) => { document.documentElement.style.scrollBehavior = 'auto';
-            scrollTo(0, c.getBoundingClientRect().top + scrollY - (32 + document.querySelector('.slideNav').offsetHeight + 20)); });
+        await card.evaluate((c) => {
+            document.documentElement.style.scrollBehavior = 'auto';
+            scrollTo(0, c.getBoundingClientRect().top + scrollY - (32 + document.querySelector('.slideNav').offsetHeight + 20));
+        });
         await frames(page);
         const b = await card.boundingBox();
-        assert.ok(Math.abs(b.y - (await page.evaluate(() => document.querySelector('.slideNav').getBoundingClientRect().bottom)) - 20) < 3, 'the card is not where the case needs it');
+        assert.ok(
+            Math.abs(b.y - (await page.evaluate(() => document.querySelector('.slideNav').getBoundingClientRect().bottom)) - 20) < 3,
+            'the card is not where the case needs it',
+        );
         await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); // a hover() would scroll it into view first
         await settled(card);
         assert.equal(await card.evaluate((c) => c.classList.contains('tip-below')), false, 'flipped under the last row');
         await page.mouse.move(5, 500);
         await settled(card);
-        const over = await page.evaluate(() => { const b = document.querySelector('#cc-cards .panel-body'); return b.scrollHeight - b.clientHeight; });
+        const over = await page.evaluate(() => {
+            const b = document.querySelector('#cc-cards .panel-body');
+            return b.scrollHeight - b.clientHeight;
+        });
         assert.ok(over <= 0, `the card panel scrolls ${over}px after the tooltip went`);
         // A tooltip that flipped under its card goes back above once it has slid away
         const first = page.locator('#cc-cards .ccCard').first();
@@ -744,9 +1071,12 @@ const TESTS = {
         assert.equal(await first.evaluate((c) => c.classList.contains('tip-below')), false, 'still flipped after it went');
         return errors;
     },
-    async "Finance Hub: a flipped tooltip hops back above only once hidden; in a squeezed panel it shows on the roomier side"(browser) {
+    async 'Finance Hub: a flipped tooltip hops back above only once hidden; in a squeezed panel it shows on the roomier side'(browser) {
         const { page, errors } = await open(browser, WIDE, { path: '/financehub.html', motion: 'no-preference' });
-        await page.evaluate(() => { document.documentElement.style.scrollBehavior = 'auto'; document.getElementById('cc-cards').scrollIntoView({ block: 'center' }); }); // no glide to race
+        await page.evaluate(() => {
+            document.documentElement.style.scrollBehavior = 'auto';
+            document.getElementById('cc-cards').scrollIntoView({ block: 'center' });
+        }); // no glide to race
         await sleep(150);
         const first = page.locator('#cc-cards .ccCard').first();
         // A short hover, left mid-slide: its move ends before its fade, and it must not hop above the card while it still shows
@@ -756,26 +1086,44 @@ const TESTS = {
             await sleep(ms);
             assert.equal(await first.evaluate((c) => c.classList.contains('tip-below')), true, "the first row's tooltip didn't flip, so this tests nothing");
             await page.mouse.move(5, 500);
-            hops += await first.evaluate((c) => new Promise((done) => {
-                const tip = c.querySelector('.card-tooltip'), t0 = performance.now(); let n = 0;
-                const look = () => { if (getComputedStyle(tip).visibility === 'visible' && !c.classList.contains('tip-below')) n++; if (performance.now() - t0 < 500) requestAnimationFrame(look); else done(n); };
-                requestAnimationFrame(look);
-            }));
+            hops += await first.evaluate(
+                (c) =>
+                    new Promise((done) => {
+                        const tip = c.querySelector('.card-tooltip'),
+                            t0 = performance.now();
+                        let n = 0;
+                        const look = () => {
+                            if (getComputedStyle(tip).visibility === 'visible' && !c.classList.contains('tip-below')) n++;
+                            if (performance.now() - t0 < 500) requestAnimationFrame(look);
+                            else done(n);
+                        };
+                        requestAnimationFrame(look);
+                    }),
+            );
         }
         assert.equal(hops, 0, 'frames with the tooltip above the card while it still showed');
         await page.focus('#cc-cards .panel-edge[data-dir="se"]');
-        while (await page.evaluate(() => +document.getElementById('cc-cards').style.getPropertyValue('--h')) > 9) await page.keyboard.press('ArrowUp');
+        while ((await page.evaluate(() => +document.getElementById('cc-cards').style.getPropertyValue('--h'))) > 9) await page.keyboard.press('ArrowUp');
         await sleep(800);
         await first.hover();
         await settled(first);
-        const shown = await first.evaluate((c) => { const t = c.querySelector('.card-tooltip').getBoundingClientRect(), b = c.closest('.panel-body').getBoundingClientRect();
-            return Math.max(0, Math.min(t.bottom, b.bottom) - Math.max(t.top, b.top)); });
+        const shown = await first.evaluate((c) => {
+            const t = c.querySelector('.card-tooltip').getBoundingClientRect(),
+                b = c.closest('.panel-body').getBoundingClientRect();
+            return Math.max(0, Math.min(t.bottom, b.bottom) - Math.max(t.top, b.top));
+        });
         assert.ok(shown > 20, `only ${Math.round(shown)}px of the tooltip shows`);
         return errors;
     },
     async 'Finance Hub: a phone on its side keeps the nav in the page, and nothing makes room for it'(browser) {
         const { page, errors } = await open(browser, { viewport: { width: 667, height: 375 }, isMobile: true, hasTouch: true }, { path: '/financehub.html' });
-        assert.deepEqual(await page.evaluate(() => { const w = getComputedStyle(document.querySelector('.sliderWrap')); return [w.position, w.top, getComputedStyle(document.documentElement).scrollPaddingTop]; }), ['relative', '0px', '0px']);
+        assert.deepEqual(
+            await page.evaluate(() => {
+                const w = getComputedStyle(document.querySelector('.sliderWrap'));
+                return [w.position, w.top, getComputedStyle(document.documentElement).scrollPaddingTop];
+            }),
+            ['relative', '0px', '0px'],
+        );
         await page.evaluate(() => document.querySelector('.hero .cta-button').click());
         await sleep(300);
         const at = await page.evaluate(() => document.querySelector('.slideNav').getBoundingClientRect().top);
@@ -807,7 +1155,12 @@ const TESTS = {
     },
     async "Finance Hub: the hero holds the showing slide's board bar, and only that one"(browser) {
         const { page, errors } = await open(browser, WIDE, { path: '/financehub.html' });
-        const shown = () => page.evaluate(() => [...document.querySelectorAll('.board-bar')].filter((b) => b.checkVisibility()).map((b) => `${b.parentElement.className}:${b.dataset.boardBar}`));
+        const shown = () =>
+            page.evaluate(() =>
+                [...document.querySelectorAll('.board-bar')]
+                    .filter((b) => b.checkVisibility())
+                    .map((b) => `${b.parentElement.className}:${b.dataset.boardBar}`),
+            );
         assert.deepEqual(await shown(), ['hero:finance-credit']);
         await page.click('.nav-dot[data-slide="3"]');
         assert.deepEqual(await shown(), ['hero:finance-taxes']);
@@ -820,8 +1173,14 @@ const TESTS = {
     },
     async 'Finance Hub: no bar shows in the hero before the slider picks its slide'(browser) {
         const ctx = await browser.newContext({ ...WIDE, reducedMotion: 'reduce' });
-        await ctx.route((url) => !url.href.startsWith(base), (r) => r.abort());
-        await ctx.route('**/js/finance.js', async (r) => { await sleep(900); r.continue(); }); // a slow second script
+        await ctx.route(
+            (url) => !url.href.startsWith(base),
+            (r) => r.abort(),
+        );
+        await ctx.route('**/js/finance.js', async (r) => {
+            await sleep(900);
+            r.continue();
+        }); // a slow second script
         const page = await ctx.newPage();
         page.goto(base + '/financehub.html').catch(() => {});
         await page.waitForSelector('.board-bar', { state: 'attached' });
@@ -837,7 +1196,9 @@ const TESTS = {
         for (const width of [390, 520, 901, 1100, 1440]) {
             const { page, errors } = await open(browser, { viewport: { width, height: 900 } }, { path: '/financehub.html' });
             all.push(...errors);
-            const cut = await page.evaluate(() => [...document.querySelectorAll('.slide .qlBtn')].filter((a) => a.scrollWidth > a.clientWidth + 1).map((a) => a.textContent.trim()));
+            const cut = await page.evaluate(() =>
+                [...document.querySelectorAll('.slide .qlBtn')].filter((a) => a.scrollWidth > a.clientWidth + 1).map((a) => a.textContent.trim()),
+            );
             assert.deepEqual(cut, [], `${width}px`);
             await page.context().close();
         }
@@ -848,11 +1209,14 @@ const TESTS = {
         for (const path of ['/nexus.html', '/financehub.html', '/thelounge.html', '/']) {
             const { page, errors } = await open(browser, { viewport: { width: 1920, height: 2600 } }, { path });
             all.push(...errors);
-            const moved = await page.evaluate(() => [...document.querySelectorAll('.board > .panel')].flatMap((p) => {
-                const keys = 'collapsed' in p.dataset ? ['x', 'y', 'w'] : ['x', 'y', 'w', 'h']; // a collapsed bar's height is measured
-                const got = keys.map((k) => p.style.getPropertyValue('--' + k)).join(), want = keys.map((k) => p.dataset[k]).join();
-                return got === want ? [] : [`${p.id} ${want} → ${got}`];
-            }));
+            const moved = await page.evaluate(() =>
+                [...document.querySelectorAll('.board > .panel')].flatMap((p) => {
+                    const keys = 'collapsed' in p.dataset ? ['x', 'y', 'w'] : ['x', 'y', 'w', 'h']; // a collapsed bar's height is measured
+                    const got = keys.map((k) => p.style.getPropertyValue('--' + k)).join(),
+                        want = keys.map((k) => p.dataset[k]).join();
+                    return got === want ? [] : [`${p.id} ${want} → ${got}`];
+                }),
+            );
             assert.deepEqual(moved, [], path);
             await page.context().close();
         }
@@ -860,17 +1224,25 @@ const TESTS = {
     },
     async 'default heights are measured again as pictures arrive'(browser) {
         const all = [];
-        for (const opts of [{ viewport: { width: 1200, height: 900 } }, { ...PHONE, viewport: { width: 390, height: 2400 } }]) { // tall: the cards fit under the cap
+        for (const opts of [{ viewport: { width: 1200, height: 900 } }, { ...PHONE, viewport: { width: 390, height: 2400 } }]) {
+            // tall: the cards fit under the cap
             const ctx = await browser.newContext({ ...opts, reducedMotion: 'reduce' });
-            await ctx.route((url) => !url.href.startsWith(base), (r) => r.abort());
-            await ctx.route('**/assets/images/**', async (r) => { await sleep(1500); r.continue(); }); // a slow connection
+            await ctx.route(
+                (url) => !url.href.startsWith(base),
+                (r) => r.abort(),
+            );
+            await ctx.route('**/assets/images/**', async (r) => {
+                await sleep(1500);
+                r.continue();
+            }); // a slow connection
             const page = await ctx.newPage();
             const errors = [];
             page.on('pageerror', (e) => errors.push(e.message));
             await page.goto(base + '/financehub.html', { waitUntil: 'load' });
             await sleep(500);
             const short = await page.evaluate(() => {
-                const p = document.getElementById('cc-cards'), b = p.querySelector('.panel-body');
+                const p = document.getElementById('cc-cards'),
+                    b = p.querySelector('.panel-body');
                 const capped = +p.style.getPropertyValue('--h') >= Math.floor(innerHeight / parseFloat(getComputedStyle(p.parentElement).gridAutoRows));
                 return capped ? 0 : b.scrollHeight - b.clientHeight;
             });
@@ -882,8 +1254,14 @@ const TESTS = {
     },
     async 'a re-measure skipped while the layout was arranged runs once it is back at its default'(browser) {
         const ctx = await browser.newContext({ viewport: { width: 1200, height: 900 }, reducedMotion: 'reduce' });
-        await ctx.route((url) => !url.href.startsWith(base), (r) => r.abort());
-        await ctx.route('**/assets/images/**', async (r) => { await sleep(1500); r.continue(); });
+        await ctx.route(
+            (url) => !url.href.startsWith(base),
+            (r) => r.abort(),
+        );
+        await ctx.route('**/assets/images/**', async (r) => {
+            await sleep(1500);
+            r.continue();
+        });
         const page = await ctx.newPage();
         const errors = [];
         page.on('pageerror', (e) => errors.push(e.message));
@@ -892,16 +1270,29 @@ const TESTS = {
         await page.evaluate(() => document.querySelector('#cc-myths .panel-close').click()); // arranged while the pictures load
         await page.waitForLoadState('load');
         await sleep(400);
-        await page.evaluate(() => { const bar = document.querySelector('[data-board-bar="finance-credit"]'); bar.querySelector('.board-menu').showPopover(); bar.querySelector('.board-menu button').click(); });
+        await page.evaluate(() => {
+            const bar = document.querySelector('[data-board-bar="finance-credit"]');
+            bar.querySelector('.board-menu').showPopover();
+            bar.querySelector('.board-menu button').click();
+        });
         await sleep(400);
-        const short = await page.evaluate(() => { const b = document.querySelector('#cc-cards .panel-body'); return b.scrollHeight - b.clientHeight; });
+        const short = await page.evaluate(() => {
+            const b = document.querySelector('#cc-cards .panel-body');
+            return b.scrollHeight - b.clientHeight;
+        });
         assert.ok(short <= 0, `the card panel is ${short}px short of its pictures`);
         return errors;
     },
     async "Reset lands on today's default, even after a measure skipped while arranged"(browser) {
         const ctx = await browser.newContext({ viewport: { width: 1200, height: 900 }, reducedMotion: 'reduce' });
-        await ctx.route((url) => !url.href.startsWith(base), (r) => r.abort());
-        await ctx.route('**/assets/images/**', async (r) => { await sleep(1500); r.continue(); });
+        await ctx.route(
+            (url) => !url.href.startsWith(base),
+            (r) => r.abort(),
+        );
+        await ctx.route('**/assets/images/**', async (r) => {
+            await sleep(1500);
+            r.continue();
+        });
         const page = await ctx.newPage();
         const errors = [];
         page.on('pageerror', (e) => errors.push(e.message));
@@ -912,16 +1303,27 @@ const TESTS = {
         assert.ok(await page.evaluate(() => !!localStorage.getItem('board:finance-credit')), 'the move saved nothing, so this case tests nothing');
         await page.waitForLoadState('load');
         await sleep(400);
-        await page.evaluate(() => [...document.querySelectorAll('[data-board-bar="finance-credit"] button')].find((b) => b.textContent === 'Reset layout').click());
+        await page.evaluate(() =>
+            [...document.querySelectorAll('[data-board-bar="finance-credit"] button')].find((b) => b.textContent === 'Reset layout').click(),
+        );
         await sleep(400);
-        const over = await page.evaluate(() => { const b = document.querySelector('#cc-cards .panel-body'); return b.scrollHeight - b.clientHeight; });
+        const over = await page.evaluate(() => {
+            const b = document.querySelector('#cc-cards .panel-body');
+            return b.scrollHeight - b.clientHeight;
+        });
         assert.ok(over <= 0, `after Reset the card panel is ${over}px short of its pictures`);
         return errors;
     },
     async 'pictures arriving right after a Reset are measured, and Undo stays on offer'(browser) {
         const ctx = await browser.newContext({ viewport: { width: 1200, height: 900 }, reducedMotion: 'reduce' });
-        await ctx.route((url) => !url.href.startsWith(base), (r) => r.abort());
-        await ctx.route('**/assets/images/**', async (r) => { await sleep(1500); r.continue(); });
+        await ctx.route(
+            (url) => !url.href.startsWith(base),
+            (r) => r.abort(),
+        );
+        await ctx.route('**/assets/images/**', async (r) => {
+            await sleep(1500);
+            r.continue();
+        });
         const page = await ctx.newPage();
         const errors = [];
         page.on('pageerror', (e) => errors.push(e.message));
@@ -929,17 +1331,29 @@ const TESTS = {
         await page.waitForSelector('#cc-tools .panel-grip');
         await page.focus('#cc-tools .panel-grip');
         await page.keyboard.press('ArrowDown');
-        await page.evaluate(() => [...document.querySelectorAll('[data-board-bar="finance-credit"] button')].find((b) => b.textContent === 'Reset layout').click());
+        await page.evaluate(() =>
+            [...document.querySelectorAll('[data-board-bar="finance-credit"] button')].find((b) => b.textContent === 'Reset layout').click(),
+        );
         await page.waitForLoadState('load');
         await sleep(400);
-        const [over, offer] = await page.evaluate(() => { const b = document.querySelector('#cc-cards .panel-body'), r = [...document.querySelectorAll('[data-board-bar="finance-credit"] button')].find((x) => /Undo/.test(x.textContent));
-            return [b.scrollHeight - b.clientHeight, !!r && !r.hidden]; });
+        const [over, offer] = await page.evaluate(() => {
+            const b = document.querySelector('#cc-cards .panel-body'),
+                r = [...document.querySelectorAll('[data-board-bar="finance-credit"] button')].find((x) => /Undo/.test(x.textContent));
+            return [b.scrollHeight - b.clientHeight, !!r && !r.hidden];
+        });
         assert.ok(over <= 0, `the card panel is ${over}px short of its pictures`);
         assert.equal(offer, true, 'Undo reset went away');
         return errors;
     },
     async 'Finance Hub: pictures arriving mid-drag are measured on every board once the drag ends'(browser) {
-        const init = () => { window.__reads = {}; const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { window.__reads[k] = (window.__reads[k] ?? 0) + 1; return get.call(this, k); }; };
+        const init = () => {
+            window.__reads = {};
+            const get = Storage.prototype.getItem;
+            Storage.prototype.getItem = function (k) {
+                window.__reads[k] = (window.__reads[k] ?? 0) + 1;
+                return get.call(this, k);
+            };
+        };
         const { page, errors } = await open(browser, WIDE, { path: '/financehub.html', init });
         const reads = () => page.evaluate(() => Object.fromEntries(Object.entries(window.__reads).filter(([k]) => k.startsWith('board:'))));
         await center(page, 'cc-tools');
@@ -966,7 +1380,11 @@ const TESTS = {
         await page.keyboard.press('ArrowRight');
         await page.focus('.board-bar .board-reset');
         await page.keyboard.press('Enter');
-        const undo = () => page.evaluate(() => { const b = document.activeElement; return `${b.tagName}:${b.textContent}:${b.hidden}`; });
+        const undo = () =>
+            page.evaluate(() => {
+                const b = document.activeElement;
+                return `${b.tagName}:${b.textContent}:${b.hidden}`;
+            });
         assert.equal(await undo(), 'BUTTON:Undo reset:false');
         await page.evaluate(() => document.querySelector('.board').dispatchEvent(new Event('load'))); // a picture arriving
         await sleep(400);
@@ -1000,31 +1418,56 @@ const TESTS = {
                 await center(page, id);
                 await page.focus(`#${id} > .panel-edge[data-dir="se"]`);
                 for (let i = 0; i < 30; i++) await page.keyboard.press('ArrowUp'); // squeezed: its body scrolls, with a scrollbar
-                const bar = await page.evaluate((id) => { const b = document.querySelector(`#${id} > .panel-body`); return b.offsetWidth > b.clientWidth; }, id);
-                if (!bar) { bad.push(`${id}: no scrollbar taking room, so it tests nothing`); continue; }
+                const bar = await page.evaluate((id) => {
+                    const b = document.querySelector(`#${id} > .panel-body`);
+                    return b.offsetWidth > b.clientWidth;
+                }, id);
+                if (!bar) {
+                    bad.push(`${id}: no scrollbar taking room, so it tests nothing`);
+                    continue;
+                }
                 await page.keyboard.press('Enter');
                 await sleep(300);
-                bad.push(...await page.evaluate((id) => {
-                    const p = document.getElementById(id), b = p.querySelector('.panel-body'), row = parseFloat(getComputedStyle(p.parentElement).gridAutoRows);
-                    const capped = +p.style.getPropertyValue('--h') >= Math.floor(innerHeight / row);
-                    const kids = [...b.children].filter((n) => getComputedStyle(n).display !== 'none' && !/absolute|fixed/.test(getComputedStyle(n).position));
-                    const css = getComputedStyle(b), [a, z] = [kids[0], kids.at(-1)];
-                    const content = parseFloat(css.paddingTop) + parseFloat(css.paddingBottom) + z.getBoundingClientRect().bottom + parseFloat(getComputedStyle(z).marginBottom) - a.getBoundingClientRect().top + parseFloat(getComputedStyle(a).marginTop);
-                    if (b.offsetWidth > b.clientWidth) return [`${id}: a scrollbar stayed`];
-                    if (!capped && b.scrollHeight > b.clientHeight) return [`${id}: ${b.scrollHeight - b.clientHeight}px short`];
-                    if (b.clientHeight - content >= row) return [`${id}: ${Math.floor((b.clientHeight - content) / row)} spare row(s)`];
-                    return [];
-                }, id));
+                bad.push(
+                    ...(await page.evaluate((id) => {
+                        const p = document.getElementById(id),
+                            b = p.querySelector('.panel-body'),
+                            row = parseFloat(getComputedStyle(p.parentElement).gridAutoRows);
+                        const capped = +p.style.getPropertyValue('--h') >= Math.floor(innerHeight / row);
+                        const kids = [...b.children].filter(
+                            (n) => getComputedStyle(n).display !== 'none' && !/absolute|fixed/.test(getComputedStyle(n).position),
+                        );
+                        const css = getComputedStyle(b),
+                            [a, z] = [kids[0], kids.at(-1)];
+                        const content =
+                            parseFloat(css.paddingTop) +
+                            parseFloat(css.paddingBottom) +
+                            z.getBoundingClientRect().bottom +
+                            parseFloat(getComputedStyle(z).marginBottom) -
+                            a.getBoundingClientRect().top +
+                            parseFloat(getComputedStyle(a).marginTop);
+                        if (b.offsetWidth > b.clientWidth) return [`${id}: a scrollbar stayed`];
+                        if (!capped && b.scrollHeight > b.clientHeight) return [`${id}: ${b.scrollHeight - b.clientHeight}px short`];
+                        if (b.clientHeight - content >= row) return [`${id}: ${Math.floor((b.clientHeight - content) / row)} spare row(s)`];
+                        return [];
+                    }, id)),
+                );
             }
             assert.deepEqual(bad, []);
             return errors;
-        } finally { await classic.close(); }
+        } finally {
+            await classic.close();
+        }
     },
     async 'measuring again leaves a panel scrolled inside where it was'(browser) {
         // A short window caps The Stack at a screen by default, so it scrolls inside (the default
         // layout re-measures; one a visitor arranged this visit doesn't)
         const { page, errors } = await open(browser, { viewport: { width: 1440, height: 500 } });
-        const top = await page.evaluate(() => { const b = document.querySelector('#stack .panel-body'); b.scrollTop = Math.floor((b.scrollHeight - b.clientHeight) / 2); return b.scrollTop; });
+        const top = await page.evaluate(() => {
+            const b = document.querySelector('#stack .panel-body');
+            b.scrollTop = Math.floor((b.scrollHeight - b.clientHeight) / 2);
+            return b.scrollTop;
+        });
         assert.ok(top > 20, `The Stack barely scrolls (${top}px), so this case tests nothing`);
         await page.evaluate(() => document.querySelector('.board').dispatchEvent(new Event('load'))); // as a picture arriving
         await sleep(400); // past the re-measure
@@ -1040,7 +1483,11 @@ const TESTS = {
         await page.focus('.board-menu button');
         await page.evaluate(() => document.querySelector('.board').dispatchEvent(new Event('load'))); // as a picture arriving
         await sleep(400);
-        assert.equal(await page.evaluate(() => document.activeElement.closest('.board-menu') ? document.activeElement.textContent : document.activeElement.tagName), '＋ Privacy & OpSec', 'focus after the re-measure');
+        assert.equal(
+            await page.evaluate(() => (document.activeElement.closest('.board-menu') ? document.activeElement.textContent : document.activeElement.tagName)),
+            '＋ Privacy & OpSec',
+            'focus after the re-measure',
+        );
         await page.keyboard.press('Enter');
         await sleep(300);
         assert.equal(await page.evaluate(() => document.getElementById('privacy').hidden), false, 'Enter on it brought nothing back');
@@ -1048,13 +1495,23 @@ const TESTS = {
     },
     async "a move into the board's edge arranges nothing, so a saved layout is still fitted again once the fonts are in"(browser) {
         const { ctx, page, errors } = await open(browser, { viewport: { width: 1440, height: 900 } });
-        const devcore = () => page.evaluate(() => { const p = document.getElementById('dev-core'), b = p.querySelector('.panel-body'); return [+p.style.getPropertyValue('--h'), b.scrollHeight - b.clientHeight <= 1]; });
+        const devcore = () =>
+            page.evaluate(() => {
+                const p = document.getElementById('dev-core'),
+                    b = p.querySelector('.panel-body');
+                return [+p.style.getPropertyValue('--h'), b.scrollHeight - b.clientHeight <= 1];
+            });
         const whole = await devcore();
         await page.focus('#stack .panel-grip');
         await page.keyboard.press('ArrowRight'); // saved: the layout is the visitor's
         let release;
-        const held = new Promise((r) => { release = r; });
-        await ctx.route('**/*.woff2', async (r) => { await held; r.continue(); }); // the fonts land only after the key press
+        const held = new Promise((r) => {
+            release = r;
+        });
+        await ctx.route('**/*.woff2', async (r) => {
+            await held;
+            r.continue();
+        }); // the fonts land only after the key press
         await page.reload({ waitUntil: 'domcontentloaded' });
         await page.focus('#dev-core .panel-grip');
         assert.equal(await page.evaluate(() => document.fonts.status), 'loading', 'the fonts landed before the move, so this case tests nothing');
@@ -1066,7 +1523,13 @@ const TESTS = {
         return errors;
     },
     async 'with no storage (private mode), an arrangement made this visit holds through a re-measure'(browser) {
-        const { page, errors } = await open(browser, WIDE, { init: () => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; } });
+        const { page, errors } = await open(browser, WIDE, {
+            init: () => {
+                Storage.prototype.setItem = () => {
+                    throw new DOMException('full', 'QuotaExceededError');
+                };
+            },
+        });
         await page.focus('#stack .panel-grip');
         await page.keyboard.press('ArrowRight');
         const moved = await cells(page, 'stack');
@@ -1077,14 +1540,22 @@ const TESTS = {
     },
     async 'a layout saved on an earlier visit is fitted again once the fonts are in, so a tall panel holds all it did'(browser) {
         const { ctx, page, errors } = await open(browser, { viewport: { width: 1440, height: 900 } });
-        const devcore = () => page.evaluate(() => { const p = document.getElementById('dev-core'), b = p.querySelector('.panel-body'); return [+p.style.getPropertyValue('--h'), b.scrollHeight - b.clientHeight <= 1]; });
+        const devcore = () =>
+            page.evaluate(() => {
+                const p = document.getElementById('dev-core'),
+                    b = p.querySelector('.panel-body');
+                return [+p.style.getPropertyValue('--h'), b.scrollHeight - b.clientHeight <= 1];
+            });
         const whole = await devcore();
         assert.deepEqual(whole.slice(1), [true], 'Dev Core scrolls inside at its default');
         await page.focus('#stack .panel-grip');
         await page.keyboard.press('ArrowRight'); // the layout becomes the visitor's, and is saved
         assert.ok(await saved(page));
         // The next visit: its fonts land after the board's first fit, which measured with the fallbacks
-        await ctx.route('**/*.woff2', async (r) => { await sleep(500); r.continue(); });
+        await ctx.route('**/*.woff2', async (r) => {
+            await sleep(500);
+            r.continue();
+        });
         await page.reload({ waitUntil: 'load' });
         await page.evaluate(() => document.fonts.ready);
         await sleep(600);
@@ -1100,11 +1571,20 @@ const TESTS = {
             for (let width = 1920; width >= 320; width -= 40) {
                 await page.setViewportSize({ width, height: 1000 });
                 await sleep(350); // past the re-measure's debounce
-                over.push(...await page.evaluate((width) => [...document.querySelectorAll('.board > .panel:not(.panel-media):not([data-scroll]):not(.is-collapsed):not([hidden])')].flatMap((p) => {
-                    const b = p.querySelector('.panel-body'), row = parseFloat(getComputedStyle(p.parentElement).gridAutoRows);
-                    const capped = +p.style.getPropertyValue('--h') >= Math.floor(innerHeight / row);
-                    return b && !capped && b.scrollHeight > b.clientHeight ? [`${width}px ${p.id} +${b.scrollHeight - b.clientHeight}`] : [];
-                }), width));
+                over.push(
+                    ...(await page.evaluate(
+                        (width) =>
+                            [...document.querySelectorAll('.board > .panel:not(.panel-media):not([data-scroll]):not(.is-collapsed):not([hidden])')].flatMap(
+                                (p) => {
+                                    const b = p.querySelector('.panel-body'),
+                                        row = parseFloat(getComputedStyle(p.parentElement).gridAutoRows);
+                                    const capped = +p.style.getPropertyValue('--h') >= Math.floor(innerHeight / row);
+                                    return b && !capped && b.scrollHeight > b.clientHeight ? [`${width}px ${p.id} +${b.scrollHeight - b.clientHeight}`] : [];
+                                },
+                            ),
+                        width,
+                    )),
+                );
             }
             assert.deepEqual(over, [], path);
             await page.context().close();
@@ -1115,11 +1595,18 @@ const TESTS = {
         const { page, errors } = await open(browser, { viewport: { width: 1200, height: 900 } });
         await page.setViewportSize({ width: 1440, height: 900 });
         await sleep(500);
-        const all = (p) => p.evaluate(() => [...document.querySelectorAll('.board > .panel')].map((p) => `${p.id} ${['x', 'y', 'w', 'h'].map((k) => p.style.getPropertyValue('--' + k))}`));
+        const all = (p) =>
+            p.evaluate(() =>
+                [...document.querySelectorAll('.board > .panel')].map((p) => `${p.id} ${['x', 'y', 'w', 'h'].map((k) => p.style.getPropertyValue('--' + k))}`),
+            );
         const resized = await all(page);
         const fresh = await open(browser, WIDE);
         assert.deepEqual(resized, await all(fresh.page));
-        assert.equal(await page.evaluate(() => [...document.querySelectorAll('.board-bar button')].some((b) => /Reset|Undo/.test(b.textContent) && !b.hidden)), false, 'Reset shows');
+        assert.equal(
+            await page.evaluate(() => [...document.querySelectorAll('.board-bar button')].some((b) => /Reset|Undo/.test(b.textContent) && !b.hidden)),
+            false,
+            'Reset shows',
+        );
         return [...errors, ...fresh.errors];
     },
     async 'a panel hidden in one tier is still in the others'(browser) {
@@ -1148,8 +1635,14 @@ const TESTS = {
         return errors;
     },
     async 'a headless panel marked data-collapsed stays open and breaks nothing'(browser) {
-        const init = () => new MutationObserver((_, mo) => { const p = document.getElementById('meme-1'); if (p) { p.dataset.collapsed = ''; mo.disconnect(); } })
-            .observe(document, { childList: true, subtree: true });
+        const init = () =>
+            new MutationObserver((_, mo) => {
+                const p = document.getElementById('meme-1');
+                if (p) {
+                    p.dataset.collapsed = '';
+                    mo.disconnect();
+                }
+            }).observe(document, { childList: true, subtree: true });
         const { page, errors } = await open(browser, WIDE, { init });
         assert.equal(await page.evaluate(() => document.getElementById('meme-1').classList.contains('is-collapsed')), false);
         assert.ok(await page.evaluate(() => document.querySelectorAll('.panel-tools').length > 0), 'the board set up');
@@ -1160,7 +1653,14 @@ const TESTS = {
         const before = await cells(page, 'rig');
         await page.click('#rig .panel-collapse');
         await sleep(100);
-        const shut = await page.evaluate(() => { const p = document.getElementById('rig'); return { cls: p.classList.contains('is-collapsed'), body: getComputedStyle(p.querySelector('.panel-body')).display, aria: p.querySelector('.panel-collapse').getAttribute('aria-expanded') }; });
+        const shut = await page.evaluate(() => {
+            const p = document.getElementById('rig');
+            return {
+                cls: p.classList.contains('is-collapsed'),
+                body: getComputedStyle(p.querySelector('.panel-body')).display,
+                aria: p.querySelector('.panel-collapse').getAttribute('aria-expanded'),
+            };
+        });
         assert.deepEqual(shut, { cls: true, body: 'none', aria: 'false' });
         assert.ok((await cells(page, 'rig'))[3] <= 4, 'only the title bar is left');
         assert.ok(JSON.parse(await saved(page)).items.find((i) => i.id === 'rig').collapsed);
@@ -1174,17 +1674,28 @@ const TESTS = {
         const { page, errors } = await open(browser);
         await page.evaluate(() => document.querySelector('#rig .panel-close').click());
         await page.evaluate(() => document.querySelector('.board-menu button').click());
-        assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.panel > :is(.panel-head, .panel-body, .panel-foot)')]
-            .filter((b) => getComputedStyle(b).height === 'auto').map((b) => `${b.closest('.panel').id} ${b.className}`)), []);
+        assert.deepEqual(
+            await page.evaluate(() =>
+                [...document.querySelectorAll('.panel > :is(.panel-head, .panel-body, .panel-foot)')]
+                    .filter((b) => getComputedStyle(b).height === 'auto')
+                    .map((b) => `${b.closest('.panel').id} ${b.className}`),
+            ),
+            [],
+        );
         return errors;
     },
     async 'the mid tier: 12 columns, two panels to a row, its own save'(browser) {
         const { page, errors } = await open(browser, FOLD);
-        const layout = await page.evaluate(() => ({ cols: getComputedStyle(document.querySelector('.board')).getPropertyValue('--cols').trim(),
-            cells: [...document.querySelectorAll('.panel')].map((p) => ['x', 'y', 'w', 'h'].map((k) => +p.style.getPropertyValue('--' + k))) }));
+        const layout = await page.evaluate(() => ({
+            cols: getComputedStyle(document.querySelector('.board')).getPropertyValue('--cols').trim(),
+            cells: [...document.querySelectorAll('.panel')].map((p) => ['x', 'y', 'w', 'h'].map((k) => +p.style.getPropertyValue('--' + k))),
+        }));
         assert.equal(layout.cols, '12');
         for (const [x, , w] of layout.cells) assert.ok((w === 6 && [1, 7].includes(x)) || (w === 12 && x === 1), `cells ${x},${w}: half the row or all of it`);
-        assert.ok(layout.cells.some(([x]) => x === 7), 'two to a row');
+        assert.ok(
+            layout.cells.some(([x]) => x === 7),
+            'two to a row',
+        );
         const overlap = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
         layout.cells.forEach((a, i) => layout.cells.slice(i + 1).forEach((b) => assert.ok(!overlap(a, b), `overlap ${a} / ${b}`)));
         await page.focus('#mobile .panel-grip');
@@ -1195,7 +1706,9 @@ const TESTS = {
     },
     async 'the phone tier: a full-width stack in reading order'(browser) {
         const { page, errors } = await open(browser, PHONE);
-        const c = await page.evaluate(() => [...document.querySelectorAll('.panel')].map((p) => ['x', 'y', 'w', 'h'].map((k) => +p.style.getPropertyValue('--' + k))));
+        const c = await page.evaluate(() =>
+            [...document.querySelectorAll('.panel')].map((p) => ['x', 'y', 'w', 'h'].map((k) => +p.style.getPropertyValue('--' + k))),
+        );
         c.forEach(([x, , w]) => assert.deepEqual([x, w], [1, 6]));
         c.slice(1).forEach(([, y], i) => assert.ok(y >= c[i][1] + c[i][3], 'stacked without overlap'));
         // Twice the air between stacked panels (32px), the panels as wide as before (24px in from the edge)
@@ -1208,14 +1721,22 @@ const TESTS = {
     },
     async 'a phone layout saved on the old 4-column grid is set aside; a new save records its grid'(browser) {
         // Every panel saved full width on 4 columns, the first moved down a row
-        const { page, errors } = await open(browser, PHONE, { init: () => {
-            if (localStorage.getItem('seeded')) return;
-            localStorage.setItem('seeded', '1');
-            const ids = ['dev-core', 'rig', 'meme-1', 'mobile', 'meme-2', 'privacy', 'stack', 'signals', 'meme-3'];
-            localStorage.setItem('board:nexus:phone', JSON.stringify({ v: 2, items: ids.map((id, i) => ({ id, x: 1, y: 3 + i * 20, w: 4, h: 20, hidden: false, collapsed: false })) }));
-        } });
+        const { page, errors } = await open(browser, PHONE, {
+            init: () => {
+                if (localStorage.getItem('seeded')) return;
+                localStorage.setItem('seeded', '1');
+                const ids = ['dev-core', 'rig', 'meme-1', 'mobile', 'meme-2', 'privacy', 'stack', 'signals', 'meme-3'];
+                localStorage.setItem(
+                    'board:nexus:phone',
+                    JSON.stringify({ v: 2, items: ids.map((id, i) => ({ id, x: 1, y: 3 + i * 20, w: 4, h: 20, hidden: false, collapsed: false })) }),
+                );
+            },
+        });
         const widths = await page.evaluate(() => [...document.querySelectorAll('.board > .panel')].map((p) => +p.style.getPropertyValue('--w')));
-        assert.ok(widths.every((w) => w === 6), `the old save was applied: widths ${widths}`);
+        assert.ok(
+            widths.every((w) => w === 6),
+            `the old save was applied: widths ${widths}`,
+        );
         await page.focus('#rig .panel-edge[data-dir="se"]');
         await page.keyboard.press('ArrowLeft');
         const save = JSON.parse(await saved(page, 'phone'));
@@ -1228,18 +1749,23 @@ const TESTS = {
             const { page, errors } = await open(browser, opts);
             all.push(...errors);
             const at = `${opts.viewport.width}px`;
-            const heads = () => page.evaluate(() => [...document.querySelectorAll('.panel')].flatMap((p) => {
-                const box = p.getBoundingClientRect(), tools = p.querySelector('.panel-tools').getBoundingClientRect(), out = [];
-                if (tools.left < box.left || tools.right > box.right + 1) out.push(`${p.id}: tools outside`);
-                const h2 = p.querySelector('.panel-head h2')?.getBoundingClientRect();
-                if (!h2) return out;
-                const hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
-                if (hit(h2, tools)) out.push(`${p.id}: title under the tools`);
-                const tag = p.querySelector('.panel-tag')?.getBoundingClientRect();
-                if (tag && hit(h2, tag)) out.push(`${p.id}: title under the tag`);
-                if (h2.right > box.right || h2.width < 60) out.push(`${p.id}: title ${Math.round(h2.width)}px wide`);
-                return out;
-            }));
+            const heads = () =>
+                page.evaluate(() =>
+                    [...document.querySelectorAll('.panel')].flatMap((p) => {
+                        const box = p.getBoundingClientRect(),
+                            tools = p.querySelector('.panel-tools').getBoundingClientRect(),
+                            out = [];
+                        if (tools.left < box.left || tools.right > box.right + 1) out.push(`${p.id}: tools outside`);
+                        const h2 = p.querySelector('.panel-head h2')?.getBoundingClientRect();
+                        if (!h2) return out;
+                        const hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+                        if (hit(h2, tools)) out.push(`${p.id}: title under the tools`);
+                        const tag = p.querySelector('.panel-tag')?.getBoundingClientRect();
+                        if (tag && hit(h2, tag)) out.push(`${p.id}: title under the tag`);
+                        if (h2.right > box.right || h2.width < 60) out.push(`${p.id}: title ${Math.round(h2.width)}px wide`);
+                        return out;
+                    }),
+                );
             assert.deepEqual(await heads(), [], at);
             // The narrowest a visitor can make one
             await page.focus('#signals .panel-edge[data-dir="se"]');
@@ -1247,7 +1773,11 @@ const TESTS = {
             await frames(page);
             assert.deepEqual(await heads(), [], `${at}, narrowest`);
             // The keyboard's move button shows without reflowing the head
-            const size = () => page.evaluate(() => { const h = document.querySelector('#signals .panel-head'); return [h.offsetHeight, h.querySelector('h2').offsetWidth]; });
+            const size = () =>
+                page.evaluate(() => {
+                    const h = document.querySelector('#signals .panel-head');
+                    return [h.offsetHeight, h.querySelector('h2').offsetWidth];
+                });
             const before = await size();
             await page.focus('#signals .panel-grip');
             await frames(page);
@@ -1285,9 +1815,16 @@ const TESTS = {
                     // The buttons main.js gives a video meme, shown as a hover shows them
                     const bar = Object.assign(document.createElement('div'), { className: 'meme-video-controls' });
                     bar.style.cssText = 'opacity: 1; pointer-events: auto; transform: none';
-                    bar.append(...['Play', 'Unmute'].map((t) => Object.assign(document.createElement('button'), { className: 'meme-video-control', textContent: t })));
+                    bar.append(
+                        ...['Play', 'Unmute'].map((t) => Object.assign(document.createElement('button'), { className: 'meme-video-control', textContent: t })),
+                    );
                     document.querySelector(`#${id} .random-meme-fixed`).append(bar);
-                    return [...bar.children].filter((b) => { const r = b.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) !== b; }).map((b) => b.textContent);
+                    return [...bar.children]
+                        .filter((b) => {
+                            const r = b.getBoundingClientRect();
+                            return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) !== b;
+                        })
+                        .map((b) => b.textContent);
                 }, id);
                 assert.deepEqual(covered, [], `${opts.viewport.width}px ${id}: something covers its video buttons`);
             }
@@ -1328,7 +1865,8 @@ const TESTS = {
         for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
         await sleep(250);
         const jump = await page.evaluate(() => {
-            const p = document.getElementById('mobile'), before = p.getBoundingClientRect().left;
+            const p = document.getElementById('mobile'),
+                before = p.getBoundingClientRect().left;
             p.querySelector('.panel-collapse').click();
             return p.getBoundingClientRect().left - before;
         });
@@ -1338,18 +1876,21 @@ const TESTS = {
     async 'a collapsed bar is exactly its title bar, and measured again on load'(browser) {
         const { page, errors } = await open(browser, { viewport: { width: 1100, height: 900 } });
         // How far the bar's rows overshoot its head, in rows: [0, 1) is a tight fit
-        const slack = () => page.evaluate(() => {
-            const p = document.getElementById('rig'), row = parseFloat(getComputedStyle(p.parentElement).gridAutoRows);
-            const need = p.querySelector('.panel-head').offsetHeight + 2 * parseFloat(getComputedStyle(p).marginTop) + p.offsetHeight - p.clientHeight;
-            return (+p.style.getPropertyValue('--h') * row - need) / row;
-        });
+        const slack = () =>
+            page.evaluate(() => {
+                const p = document.getElementById('rig'),
+                    row = parseFloat(getComputedStyle(p.parentElement).gridAutoRows);
+                const need = p.querySelector('.panel-head').offsetHeight + 2 * parseFloat(getComputedStyle(p).marginTop) + p.offsetHeight - p.clientHeight;
+                return (+p.style.getPropertyValue('--h') * row - need) / row;
+            });
         await page.focus('#rig .panel-edge[data-dir="se"]');
         for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowLeft'); // narrowest: its open title wraps
         await page.evaluate(() => document.querySelector('#rig .panel-collapse').click());
         await frames(page);
         let s = await slack();
         assert.ok(s >= 0 && s < 1, `collapsed narrow: ${s.toFixed(2)} rows of slack`);
-        await page.evaluate(() => { // a stale save: the bar recorded far too tall
+        await page.evaluate(() => {
+            // a stale save: the bar recorded far too tall
             const save = JSON.parse(localStorage.getItem('board:nexus'));
             save.items.find((i) => i.id === 'rig').h = 40;
             localStorage.setItem('board:nexus', JSON.stringify(save));
@@ -1363,8 +1904,14 @@ const TESTS = {
     async "content in a panel's head, body and foot can query the panel's width"(browser) {
         const { page, errors } = await open(browser);
         const hits = await page.evaluate(() => {
-            document.head.append(Object.assign(document.createElement('style'), { textContent: '@container panel (min-width: 1px) { .panel > * > * { --in-panel: 1; } }' }));
-            return ['head', 'body', 'foot'].map((part) => getComputedStyle(document.querySelector(`#rig > .panel-${part} > *`)).getPropertyValue('--in-panel').trim());
+            document.head.append(
+                Object.assign(document.createElement('style'), { textContent: '@container panel (min-width: 1px) { .panel > * > * { --in-panel: 1; } }' }),
+            );
+            return ['head', 'body', 'foot'].map((part) =>
+                getComputedStyle(document.querySelector(`#rig > .panel-${part} > *`))
+                    .getPropertyValue('--in-panel')
+                    .trim(),
+            );
         });
         assert.deepEqual(hits, ['1', '1', '1']);
         return errors;
@@ -1380,7 +1927,8 @@ const TESTS = {
             await page.focus('#meme-1 .panel-grip');
             await settled(page.locator('#meme-1 .panel-grip'), false); // it shows through a transition
             const bad = await page.evaluate(() => {
-                const g = document.querySelector('#meme-1 .panel-grip').getBoundingClientRect(), p = document.getElementById('meme-1').getBoundingClientRect();
+                const g = document.querySelector('#meme-1 .panel-grip').getBoundingClientRect(),
+                    p = document.getElementById('meme-1').getBoundingClientRect();
                 const top = document.elementFromPoint(g.x + g.width / 2, g.y + g.height / 2);
                 return g.width < 20 || g.left < p.left || g.right > p.right || g.top < p.top || g.bottom > p.bottom || !top?.matches('.panel-grip');
             });
@@ -1391,8 +1939,12 @@ const TESTS = {
     },
     async 'a collapsed panel holds its whole head, mid-glide and at any width'(browser) {
         const { page, errors } = await open(browser, WIDE, { motion: 'no-preference' });
-        const spill = () => page.evaluate(() => [...document.querySelectorAll('.panel.is-collapsed')]
-            .filter((p) => p.querySelector('.panel-head').getBoundingClientRect().bottom > p.getBoundingClientRect().bottom + 1).map((p) => p.id));
+        const spill = () =>
+            page.evaluate(() =>
+                [...document.querySelectorAll('.panel.is-collapsed')]
+                    .filter((p) => p.querySelector('.panel-head').getBoundingClientRect().bottom > p.getBoundingClientRect().bottom + 1)
+                    .map((p) => p.id),
+            );
         await center(page, 'privacy');
         await page.focus('#privacy .panel-edge[data-dir="se"]');
         for (let i = 0; i < 14; i++) await page.keyboard.press('ArrowLeft');
@@ -1416,7 +1968,9 @@ const TESTS = {
             await sleep(150);
             const edge = await page.locator('#interesting .panel-edge[data-dir="n"]').boundingBox();
             const frame = await page.locator('#sandspiel iframe').boundingBox();
-            const x = edge.x + 40, y = edge.y + edge.height / 2, to = Math.max(frame.y + 40, Math.min(frame.y + frame.height - 40, y - 300));
+            const x = edge.x + 40,
+                y = edge.y + edge.height / 2,
+                to = Math.max(frame.y + 40, Math.min(frame.y + frame.height - 40, y - 300));
             await page.mouse.move(x, y);
             await page.mouse.down();
             await page.mouse.move(x, y - 6);
@@ -1436,20 +1990,44 @@ const TESTS = {
         await page.mouse.move(box.x + 20, box.y + 20);
         await sleep(200);
         assert.equal(await arranging(page), false, 'the capture went with no release and left it arranging');
-        assert.deepEqual(await page.evaluate(() => { const p = document.getElementById('interesting'); return [p.classList.contains('is-resizing'), p.style.width, p.style.height]; }), [false, '', ''], 'it never landed');
-        assert.match(await page.evaluate(() => document.querySelector('[data-board-bar="lounge"] [aria-live]').textContent), /columns by/, 'it was put back, not dropped');
+        assert.deepEqual(
+            await page.evaluate(() => {
+                const p = document.getElementById('interesting');
+                return [p.classList.contains('is-resizing'), p.style.width, p.style.height];
+            }),
+            [false, '', ''],
+            'it never landed',
+        );
+        assert.match(
+            await page.evaluate(() => document.querySelector('[data-board-bar="lounge"] [aria-live]').textContent),
+            /columns by/,
+            'it was put back, not dropped',
+        );
         return errors;
     },
     async 'Lounge: Surprise Me skips the links of a panel hidden or collapsed on the board'(browser) {
-        const { page, errors } = await open(browser, WIDE, { path: '/thelounge.html', init: () => { window.open = (url) => { (window.__opened ??= []).push(url); }; } });
+        const { page, errors } = await open(browser, WIDE, {
+            path: '/thelounge.html',
+            init: () => {
+                window.open = (url) => {
+                    (window.__opened ??= []).push(url);
+                };
+            },
+        });
         // Hidden and collapsed: everything but Weird Internet
-        for (const id of ['sites-fun', 'sites-mind-bending', 'sites-archives']) await page.evaluate((id) => document.querySelector(`#${id} > :is(.panel-head, .panel-grab) .panel-close`).click(), id);
-        for (const id of ['sites-stats', 'sites-beer']) await page.evaluate((id) => document.querySelector(`#${id} > :is(.panel-head, .panel-grab) .panel-collapse`).click(), id);
+        for (const id of ['sites-fun', 'sites-mind-bending', 'sites-archives'])
+            await page.evaluate((id) => document.querySelector(`#${id} > :is(.panel-head, .panel-grab) .panel-close`).click(), id);
+        for (const id of ['sites-stats', 'sites-beer'])
+            await page.evaluate((id) => document.querySelector(`#${id} > :is(.panel-head, .panel-grab) .panel-collapse`).click(), id);
         for (let i = 0; i < 40; i++) await page.evaluate(() => document.getElementById('surpriseBtn').click());
         const weird = await page.evaluate(() => [...document.querySelectorAll('#sites-weird .site-link')].map((a) => a.href));
         const opened = await page.evaluate(() => window.__opened);
         assert.equal(opened.length, 40);
-        assert.deepEqual(opened.filter((u) => !weird.includes(u)), [], 'opened a link from a panel off the board');
+        assert.deepEqual(
+            opened.filter((u) => !weird.includes(u)),
+            [],
+            'opened a link from a panel off the board',
+        );
         // The category filter's way, on a fresh board: Archives alone, the rest filtered out
         await page.evaluate(() => localStorage.clear());
         await page.reload({ waitUntil: 'load' });
@@ -1459,39 +2037,66 @@ const TESTS = {
         const archives = await page.evaluate(() => [...document.querySelectorAll('#sites-archives .site-link')].map((a) => a.href));
         const filtered = await page.evaluate(() => window.__opened);
         assert.equal(filtered.length, 40);
-        assert.deepEqual(filtered.filter((u) => !archives.includes(u)), [], 'opened a link from a filtered-out category');
+        assert.deepEqual(
+            filtered.filter((u) => !archives.includes(u)),
+            [],
+            'opened a link from a filtered-out category',
+        );
         return errors;
     },
     async 'a page that lays out a smaller tier itself gets those cells there, each grown to its content'(browser) {
         const all = [];
         // At the windows the Lounge's and the home page's cells were measured for (a game frame is 60% of a phone's height)
-        for (const [opts, tier, path] of ['/thelounge.html', '/'].flatMap((path) => [[{ ...FOLD, viewport: { width: 901, height: 700 } }, 'mid', path], [{ ...PHONE, viewport: { width: 390, height: 700 } }, 'phone', path]])) {
+        for (const [opts, tier, path] of ['/thelounge.html', '/'].flatMap((path) => [
+            [{ ...FOLD, viewport: { width: 901, height: 700 } }, 'mid', path],
+            [{ ...PHONE, viewport: { width: 390, height: 700 } }, 'phone', path],
+        ])) {
             const { page, errors } = await open(browser, opts, { path });
             all.push(...errors);
-            const off = await page.evaluate(() => [...document.querySelectorAll('.board > .panel')].flatMap((p) => {
-                // Each at its own board's tier: the page's by the window, a board in a panel's by its own width
-                // (a board in a panel at its wide tier was measured at a roomy window: the case above)
-                const tier = ({ 6: 'phone', 12: 'mid' })[getComputedStyle(p.parentElement).getPropertyValue('--cols').trim()] ?? 'wide';
-                if (tier === 'wide' && p.parentElement.closest('.panel')) return [];
-                const want = (tier === 'wide' ? ['x', 'y', 'w', 'h'].map((k) => p.dataset[k]) : p.dataset[tier].split(' ')).map(Number), got = ['x', 'y', 'w', 'h'].map((k) => +p.style.getPropertyValue('--' + k));
-                return got.join() === want.join() ? [] : [`${p.id} ${want} → ${got}`]; // measured at this width, so exactly
-            }));
+            const off = await page.evaluate(() =>
+                [...document.querySelectorAll('.board > .panel')].flatMap((p) => {
+                    // Each at its own board's tier: the page's by the window, a board in a panel's by its own width
+                    // (a board in a panel at its wide tier was measured at a roomy window: the case above)
+                    const tier = { 6: 'phone', 12: 'mid' }[getComputedStyle(p.parentElement).getPropertyValue('--cols').trim()] ?? 'wide';
+                    if (tier === 'wide' && p.parentElement.closest('.panel')) return [];
+                    const want = (tier === 'wide' ? ['x', 'y', 'w', 'h'].map((k) => p.dataset[k]) : p.dataset[tier].split(' ')).map(Number),
+                        got = ['x', 'y', 'w', 'h'].map((k) => +p.style.getPropertyValue('--' + k));
+                    return got.join() === want.join() ? [] : [`${p.id} ${want} → ${got}`]; // measured at this width, so exactly
+                }),
+            );
             assert.deepEqual(off, [], `${path} ${tier}`);
             await page.context().close();
         }
         return all;
     },
-    async "Home: each box where it was and as wide, the hero untouched, Let's Vibe landing with room, late work links held, and titles clear of the tools"(browser) {
+    async "Home: each box where it was and as wide, the hero untouched, Let's Vibe landing with room, late work links held, and titles clear of the tools"(
+        browser,
+    ) {
         const all = [];
         // Frames [left, width] and the hero's title top, as the page before had them
-        const was = { 1440: { socials: [270, 900], box: [136, 1168], hero: 327 }, 901: { socials: [16, 869], box: [32, 837], hero: 197 }, 390: { socials: [8, 374], box: [16, 358], hero: 245 } };
-        for (const opts of [{ viewport: { width: 1440, height: 900 } }, { ...FOLD, viewport: { width: 901, height: 700 } }, { ...PHONE, viewport: { width: 390, height: 700 } }]) {
+        const was = {
+            1440: { socials: [270, 900], box: [136, 1168], hero: 327 },
+            901: { socials: [16, 869], box: [32, 837], hero: 197 },
+            390: { socials: [8, 374], box: [16, 358], hero: 245 },
+        };
+        for (const opts of [
+            { viewport: { width: 1440, height: 900 } },
+            { ...FOLD, viewport: { width: 901, height: 700 } },
+            { ...PHONE, viewport: { width: 390, height: 700 } },
+        ]) {
             const w = opts.viewport.width;
             const { page, errors } = await open(browser, opts, { path: '/' });
             all.push(...errors);
             const got = await page.evaluate(() => {
-                const frame = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width)]; };
-                return { socials: frame('socials'), box: ['amazonian', 'lounge', 'finance'].map(frame), hero: Math.round(document.querySelector('.hero h1').getBoundingClientRect().top) };
+                const frame = (id) => {
+                    const r = document.getElementById(id).getBoundingClientRect();
+                    return [Math.round(r.left), Math.round(r.width)];
+                };
+                return {
+                    socials: frame('socials'),
+                    box: ['amazonian', 'lounge', 'finance'].map(frame),
+                    hero: Math.round(document.querySelector('.hero h1').getBoundingClientRect().top),
+                };
             });
             assert.deepEqual(got, { ...was[w], box: Array(3).fill(was[w].box) }, `${w}px: frames and hero`);
             // Let's Vibe's buttons land each box 4.5rem down
@@ -1500,56 +2105,121 @@ const TESTS = {
                 await page.evaluate(() => scrollTo(0, 0));
                 await page.click('#openctaPopup');
                 await page.click(`.ctaPopup-btn[data-target="${t}"]`);
-                await page.waitForFunction((t) => Math.abs(document.getElementById(t).getBoundingClientRect().top - 72) < 2, t, { timeout: 3000 }).catch(() => {});
+                await page
+                    .waitForFunction((t) => Math.abs(document.getElementById(t).getBoundingClientRect().top - 72) < 2, t, { timeout: 3000 })
+                    .catch(() => {});
                 lands.push(Math.round(await page.evaluate((t) => document.getElementById(t).getBoundingClientRect().top, t)));
             }
-            assert.ok(lands.every((y) => Math.abs(y - 72) <= 1.5), `${w}px: where Let's Vibe lands each box: ${lands}`);
+            assert.ok(
+                lands.every((y) => Math.abs(y - 72) <= 1.5),
+                `${w}px: where Let's Vibe lands each box: ${lands}`,
+            );
             // Titles: centered where the page centered them (the card always, a box up to 900px), clear of the tools
-            const titles = await page.evaluate(() => [...document.querySelectorAll('.board .panel-head > h2')].flatMap((t) => {
-                const p = t.closest('.panel'), pr = p.getBoundingClientRect(), tools = t.parentElement.querySelector('.panel-tools').getBoundingClientRect(), r = document.createRange();
-                r.selectNodeContents(t);
-                const text = r.getBoundingClientRect(), centered = Math.abs(text.left + text.width / 2 - (pr.left + pr.width / 2)) <= 1.5, out = [];
-                if (centered !== (p.id === 'socials' || innerWidth <= 900)) out.push(`${p.id} ${centered ? 'centered' : 'not centered'}`);
-                if ([...r.getClientRects()].some((l) => l.left < tools.right - 1 && tools.left < l.right - 1 && l.top < tools.bottom - 1 && tools.top < l.bottom - 1)) out.push(`${p.id} under the tools`);
-                return out;
-            }));
+            const titles = await page.evaluate(() =>
+                [...document.querySelectorAll('.board .panel-head > h2')].flatMap((t) => {
+                    const p = t.closest('.panel'),
+                        pr = p.getBoundingClientRect(),
+                        tools = t.parentElement.querySelector('.panel-tools').getBoundingClientRect(),
+                        r = document.createRange();
+                    r.selectNodeContents(t);
+                    const text = r.getBoundingClientRect(),
+                        centered = Math.abs(text.left + text.width / 2 - (pr.left + pr.width / 2)) <= 1.5,
+                        out = [];
+                    if (centered !== (p.id === 'socials' || innerWidth <= 900)) out.push(`${p.id} ${centered ? 'centered' : 'not centered'}`);
+                    if (
+                        [...r.getClientRects()].some(
+                            (l) => l.left < tools.right - 1 && tools.left < l.right - 1 && l.top < tools.bottom - 1 && tools.top < l.bottom - 1,
+                        )
+                    )
+                        out.push(`${p.id} under the tools`);
+                    return out;
+                }),
+            );
             assert.deepEqual(titles, [], `${w}px: titles`);
             await page.context().close();
         }
         // The Amazon work links arrive from the database after the board measured: the box grows to hold them
         const ctx = await browser.newContext({ ...PHONE, reducedMotion: 'reduce' });
-        await ctx.route((url) => !url.href.startsWith(base), async (r) => {
-            if (!r.request().url().endsWith('/config/worklinks.json')) return r.abort();
-            await sleep(800);
-            r.fulfill({ contentType: 'application/json', body: JSON.stringify({ pills: [1, 2, 3, 4].map((i) => ({ internal: `https://a.example/${i}`, external: `https://b.example/${i}`, internalText: `Internal ${i} →`, externalText: `External ${i} →` })) }) });
-        });
+        await ctx.route(
+            (url) => !url.href.startsWith(base),
+            async (r) => {
+                if (!r.request().url().endsWith('/config/worklinks.json')) return r.abort();
+                await sleep(800);
+                r.fulfill({
+                    contentType: 'application/json',
+                    body: JSON.stringify({
+                        pills: [1, 2, 3, 4].map((i) => ({
+                            internal: `https://a.example/${i}`,
+                            external: `https://b.example/${i}`,
+                            internalText: `Internal ${i} →`,
+                            externalText: `External ${i} →`,
+                        })),
+                    }),
+                });
+            },
+        );
         const page = await ctx.newPage();
         page.on('pageerror', (e) => all.push(e.message));
         await page.goto(base + '/', { waitUntil: 'load' });
         await page.waitForFunction(() => document.querySelectorAll('#workLinks .pillBtn').length === 4);
         await sleep(500);
-        assert.equal(await page.evaluate(() => { const b = document.querySelector('#amazonian > .panel-body'); return b.scrollHeight - b.clientHeight; }), 0, 'Amazonian scrolls inside once its links are in');
+        assert.equal(
+            await page.evaluate(() => {
+                const b = document.querySelector('#amazonian > .panel-body');
+                return b.scrollHeight - b.clientHeight;
+            }),
+            0,
+            'Amazonian scrolls inside once its links are in',
+        );
         // The database unreachable, but only after the fonts are in: the toggle hides and the box shrinks to fit
         const slow = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
-        await slow.route((url) => !url.href.startsWith(base), async (r) => { if (r.request().url().endsWith('/config/worklinks.json')) await sleep(1500); r.abort(); });
+        await slow.route(
+            (url) => !url.href.startsWith(base),
+            async (r) => {
+                if (r.request().url().endsWith('/config/worklinks.json')) await sleep(1500);
+                r.abort();
+            },
+        );
         const sp = await slow.newPage();
         sp.on('pageerror', (e) => all.push(e.message));
         await sp.goto(base + '/', { waitUntil: 'load' });
         await sp.waitForFunction(() => getComputedStyle(document.querySelector('.link-toggle-container')).display === 'none', null, { timeout: 5000 });
         await sleep(500);
-        assert.ok(await sp.evaluate(() => { const b = document.querySelector('#amazonian > .panel-body'), z = b.lastElementChild;
-            return b.getBoundingClientRect().bottom - z.getBoundingClientRect().bottom - parseFloat(getComputedStyle(b).paddingBottom) <= parseFloat(getComputedStyle(document.querySelector('.board')).gridAutoRows); }), 'Amazonian keeps a blank band where its hidden toggle was');
+        assert.ok(
+            await sp.evaluate(() => {
+                const b = document.querySelector('#amazonian > .panel-body'),
+                    z = b.lastElementChild;
+                return (
+                    b.getBoundingClientRect().bottom - z.getBoundingClientRect().bottom - parseFloat(getComputedStyle(b).paddingBottom) <=
+                    parseFloat(getComputedStyle(document.querySelector('.board')).gridAutoRows)
+                );
+            }),
+            'Amazonian keeps a blank band where its hidden toggle was',
+        );
         await slow.close();
         // The narrowest phones: nothing in a panel runs sideways (the boxes clipped it before)
         for (const width of [320, 330, 360, 375]) {
             await page.setViewportSize({ width, height: 700 });
             await sleep(300);
-            assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.board > .panel:not(.panel-media)')].filter((p) => { const b = p.querySelector('.panel-body'); return b.scrollWidth > b.clientWidth + 1; }).map((p) => p.id)), [], `${width}px: sideways`);
+            assert.deepEqual(
+                await page.evaluate(() =>
+                    [...document.querySelectorAll('.board > .panel:not(.panel-media)')]
+                        .filter((p) => {
+                            const b = p.querySelector('.panel-body');
+                            return b.scrollWidth > b.clientWidth + 1;
+                        })
+                        .map((p) => p.id),
+                ),
+                [],
+                `${width}px: sideways`,
+            );
         }
         await ctx.close();
         return all;
     },
-    async "Home: at any width a box holds no blank band and keeps its gaps, the promo is a link edge to edge and wraps as it did, the chart isn't cut, the card is 900px, and a title that fits takes one line"(browser) {
+    async "Home: at any width a box holds no blank band and keeps its gaps, the promo is a link edge to edge and wraps as it did, the chart isn't cut, the card is 900px, and a title that fits takes one line"(
+        browser,
+    ) {
         const { ctx, page, errors } = await open(browser, { viewport: { width: 1440, height: 900 } }, { path: '/' });
         // (the work links' fetch fails here, so the toggle hides after the first measure, and says so)
         // The promo's sentence takes as many lines as on the page before (one down to 560px, then two)
@@ -1559,38 +2229,89 @@ const TESTS = {
             const got = await page.evaluate(() => {
                 const panels = [...document.querySelectorAll('.board[data-board="home"] > .panel')];
                 // A body's content end to its bottom edge: under a row (its own board's) means the box, or a block in it, is as tall as what it holds
-                const blank = [...document.querySelectorAll('.board > .panel:not(.panel-media)')].filter((p) => { const b = p.querySelector(':scope > .panel-body'), kids = [...b.children].filter((k) => getComputedStyle(k).position !== 'absolute');
-                    const end = Math.max(...kids.map((k) => k.getBoundingClientRect().bottom + parseFloat(getComputedStyle(k).marginBottom))) + parseFloat(getComputedStyle(b).paddingBottom);
-                    return b.getBoundingClientRect().bottom - end > parseFloat(getComputedStyle(p.parentElement).gridAutoRows); }).map((p) => p.id);
+                const blank = [...document.querySelectorAll('.board > .panel:not(.panel-media)')]
+                    .filter((p) => {
+                        const b = p.querySelector(':scope > .panel-body'),
+                            kids = [...b.children].filter((k) => getComputedStyle(k).position !== 'absolute');
+                        const end =
+                            Math.max(...kids.map((k) => k.getBoundingClientRect().bottom + parseFloat(getComputedStyle(k).marginBottom))) +
+                            parseFloat(getComputedStyle(b).paddingBottom);
+                        return b.getBoundingClientRect().bottom - end > parseFloat(getComputedStyle(p.parentElement).gridAutoRows);
+                    })
+                    .map((p) => p.id);
                 // The gaps between panels, in rows: the ones their cells give them, at any width
                 const tier = innerWidth <= 640 ? 'phone' : innerWidth <= 1080 ? 'mid' : 'wide';
                 const cells = (p) => (tier === 'wide' ? ['x', 'y', 'w', 'h'].map((k) => +p.dataset[k]) : p.dataset[tier].split(' ').map(Number));
-                const gaps = panels.slice(1).map((p, i) => { const a = panels[i], s = (q) => ['y', 'h'].map((k) => +q.style.getPropertyValue('--' + k)), [ay, ah] = s(a), [by] = s(p), [, cy, , ch] = cells(a), [, dy] = cells(p);
-                    return (by - ay - ah) - (dy - cy - ch); }).filter(Boolean);
+                const gaps = panels
+                    .slice(1)
+                    .map((p, i) => {
+                        const a = panels[i],
+                            s = (q) => ['y', 'h'].map((k) => +q.style.getPropertyValue('--' + k)),
+                            [ay, ah] = s(a),
+                            [by] = s(p),
+                            [, cy, , ch] = cells(a),
+                            [, dy] = cells(p);
+                        return by - ay - ah - (dy - cy - ch);
+                    })
+                    .filter(Boolean);
                 // Every point of the promo's link is the link
-                const link = document.querySelector('.promo-link'), lr = link.getBoundingClientRect(), top = lr.top + scrollY;
-                const dead = [[0.5, 0.08], [0.15, 0.08], [0.85, 0.08], [0.5, 0.5]].filter(([fx, fy]) => {
+                const link = document.querySelector('.promo-link'),
+                    lr = link.getBoundingClientRect(),
+                    top = lr.top + scrollY;
+                const dead = [
+                    [0.5, 0.08],
+                    [0.15, 0.08],
+                    [0.85, 0.08],
+                    [0.5, 0.5],
+                ].filter(([fx, fy]) => {
                     scrollTo({ top: top + lr.height * fy - innerHeight / 2, behavior: 'instant' });
                     const r = link.getBoundingClientRect();
                     return !link.contains(document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy));
                 });
-                const chart = document.querySelector('.btc-chart-widget').getBoundingClientRect(), fb = document.querySelector('#finance > .panel-body').getBoundingClientRect();
+                const chart = document.querySelector('.btc-chart-widget').getBoundingClientRect(),
+                    fb = document.querySelector('#finance > .panel-body').getBoundingClientRect();
                 // A title that fits its head's room on one line takes one line
-                const wraps = [...document.querySelectorAll('.board .panel-head > h2')].filter((t) => { const r = document.createRange(); r.selectNodeContents(t);
-                    const lines = new Set([...r.getClientRects()].map((l) => Math.round(l.top))).size, head = t.parentElement, cs = getComputedStyle(head);
-                    t.style.whiteSpace = 'nowrap'; const one = r.getBoundingClientRect().width; t.style.removeProperty('white-space');
-                    return lines > 1 && one <= head.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); }).map((t) => t.closest('.panel').id);
-                const said = document.createRange(); said.selectNodeContents(document.querySelector('.promo-text'));
-                return { blank, gaps, dead: dead.length, cut: Math.round(fb.top - chart.top), card: Math.round(document.getElementById('socials').getBoundingClientRect().width), wraps, lines: new Set([...said.getClientRects()].map((l) => Math.round(l.top))).size };
+                const wraps = [...document.querySelectorAll('.board .panel-head > h2')]
+                    .filter((t) => {
+                        const r = document.createRange();
+                        r.selectNodeContents(t);
+                        const lines = new Set([...r.getClientRects()].map((l) => Math.round(l.top))).size,
+                            head = t.parentElement,
+                            cs = getComputedStyle(head);
+                        t.style.whiteSpace = 'nowrap';
+                        const one = r.getBoundingClientRect().width;
+                        t.style.removeProperty('white-space');
+                        return lines > 1 && one <= head.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+                    })
+                    .map((t) => t.closest('.panel').id);
+                const said = document.createRange();
+                said.selectNodeContents(document.querySelector('.promo-text'));
+                return {
+                    blank,
+                    gaps,
+                    dead: dead.length,
+                    cut: Math.round(fb.top - chart.top),
+                    card: Math.round(document.getElementById('socials').getBoundingClientRect().width),
+                    wraps,
+                    lines: new Set([...said.getClientRects()].map((l) => Math.round(l.top))).size,
+                };
             });
-            assert.deepEqual([got.blank, got.gaps, got.dead, got.wraps], [[], [], 0, []], `${width}px: boxes with a blank band, gaps off their cells', dead spots on the promo, titles wrapped that fit: ${JSON.stringify(got)}`);
+            assert.deepEqual(
+                [got.blank, got.gaps, got.dead, got.wraps],
+                [[], [], 0, []],
+                `${width}px: boxes with a blank band, gaps off their cells', dead spots on the promo, titles wrapped that fit: ${JSON.stringify(got)}`,
+            );
             assert.ok(got.cut <= 0, `${width}px: the chart starts ${got.cut}px above its box's body, cut off`);
             if ([1440, 1200, 1000].includes(width)) assert.equal(got.card, 900, `${width}px: the card's width`);
             assert.equal(got.lines, lines, `${width}px: lines the promo's sentence takes`);
         }
         // A weak machine's lean board (and an arranging one) drops the dressed panels' blur
         await page.evaluate(() => document.querySelector('.board').classList.add('is-lean'));
-        assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.home-card, .home-box')].map((p) => getComputedStyle(p).backdropFilter)), Array(4).fill('none'), 'blur on a lean board');
+        assert.deepEqual(
+            await page.evaluate(() => [...document.querySelectorAll('.home-card, .home-box')].map((p) => getComputedStyle(p).backdropFilter)),
+            Array(4).fill('none'),
+            'blur on a lean board',
+        );
         // Finance made as narrow as a panel gets: its freeze buttons stack, one to a row, and nothing
         // scrolls sideways (at a phone's width too, where shared.css lays them out two across)
         await page.evaluate(() => document.querySelector('.board').classList.remove('is-lean'));
@@ -1600,28 +2321,43 @@ const TESTS = {
             await page.focus('#finance > .panel-edge[data-dir="se"]');
             for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowLeft');
             await sleep(300);
-            assert.deepEqual(await page.evaluate(() => { const b = document.querySelector('#finance > .panel-body');
-                return [getComputedStyle(b.querySelector('.qlBtns')).gridTemplateColumns.split(' ').length, b.scrollWidth - b.clientWidth]; }), [1, 0], `${width}px: [freeze buttons across, px it scrolls sideways] in the narrowest Finance`);
+            assert.deepEqual(
+                await page.evaluate(() => {
+                    const b = document.querySelector('#finance > .panel-body');
+                    return [getComputedStyle(b.querySelector('.qlBtns')).gridTemplateColumns.split(' ').length, b.scrollWidth - b.clientWidth];
+                }),
+                [1, 0],
+                `${width}px: [freeze buttons across, px it scrolls sideways] in the narrowest Finance`,
+            );
         }
         await ctx.close();
         return errors;
     },
     async 'on a tall board a meme keeps its height in a row beside a box, and a panel keeps its gap under the lowest panel above it'(browser) {
         // A beside a list B (which keeps its 24 rows) over C; a box D sharing a meme M's row under C
-        const box = (id, cells, px, mark = '') => `<article class="panel" id="${id}" ${cells}${mark}><header class="panel-head"><h2>${id}</h2></header><div class="panel-body"><div style="height: ${px}px"></div></div></article>`;
+        const box = (id, cells, px, mark = '') =>
+            `<article class="panel" id="${id}" ${cells}${mark}><header class="panel-head"><h2>${id}</h2></header><div class="panel-body"><div style="height: ${px}px"></div></div></article>`;
         const html = `<!doctype html><html><head><link rel="stylesheet" href="/css/shared.css"><link rel="stylesheet" href="/css/board.css"></head><body><main><div class="board" data-board="made" data-tall>
             ${box('A', 'data-x="1" data-y="4" data-w="12" data-h="8"', 400)}${box('B', 'data-x="13" data-y="4" data-w="12" data-h="24"', 2000, ' data-scroll')}
             ${box('C', 'data-x="1" data-y="30" data-w="24" data-h="8"', 100)}${box('D', 'data-x="1" data-y="40" data-w="18" data-h="12"', 60)}
             <figure class="panel panel-media" id="M" data-x="19" data-y="40" data-w="6" data-h="12" aria-label="Meme"><div class="panel-body"></div></figure>
         </div></main><script src="/js/main.js"></script><script src="/js/board.js"></script></body></html>`;
-        const { page, errors } = await open(browser, WIDE, { path: '/made.html', route: [base + '/made.html', (r) => r.fulfill({ contentType: 'text/html', body: html })] });
+        const { page, errors } = await open(browser, WIDE, {
+            path: '/made.html',
+            route: [base + '/made.html', (r) => r.fulfill({ contentType: 'text/html', body: html })],
+        });
         const [a, b, c, d, m] = await Promise.all(['A', 'B', 'C', 'D', 'M'].map((id) => cells(page, id)));
         // A grows to hold its content and still ends above B, so C stays its 2 rows under B; M keeps its 12 rows and D its row with it
-        assert.deepEqual([a[3] > 8 && a[1] + a[3] < 28, b[3], c[1], m[3], d[3], d[1] === m[1]], [true, 24, 30, 12, 12, true], `A ${a}, B ${b}, C ${c}, D ${d}, M ${m}`);
+        assert.deepEqual(
+            [a[3] > 8 && a[1] + a[3] < 28, b[3], c[1], m[3], d[3], d[1] === m[1]],
+            [true, 24, 30, 12, 12, true],
+            `A ${a}, B ${b}, C ${c}, D ${d}, M ${m}`,
+        );
         return errors;
     },
     async 'a board in a panel: its blocks move within the panel, which holds them, and its tier follows the panel'(browser) {
-        const block = (id, cells, px) => `<section class="panel" id="${id}" aria-label="Block ${id}" ${cells}><div class="panel-body"><div style="height: ${px}px"></div></div></section>`;
+        const block = (id, cells, px) =>
+            `<section class="panel" id="${id}" aria-label="Block ${id}" ${cells}><div class="panel-body"><div style="height: ${px}px"></div></div></section>`;
         const html = `<!doctype html><html><head><link rel="stylesheet" href="/css/shared.css"><link rel="stylesheet" href="/css/board.css"></head><body><main><div class="board" data-board="made" data-surface="clear" data-tall>
             <article class="panel" id="H" data-x="1" data-y="2" data-w="24" data-h="10" style="backdrop-filter: blur(4px)"><header class="panel-head"><h2>Host</h2></header><div class="panel-body">
                 <div class="board" data-board="made-in" data-surface="clear" data-tall>${block('A', 'data-x="1" data-y="1" data-w="12" data-h="4"', 60)}${block('B', 'data-x="13" data-y="1" data-w="12" data-h="4"', 60)}</div>
@@ -1631,51 +2367,125 @@ const TESTS = {
                 <div class="board" data-board="made-in-2" data-tall><article class="panel" id="I" data-x="1" data-y="1" data-w="12" data-h="4"><header class="panel-head"><h2>Inner</h2></header><div class="panel-body"><p>held</p></div></article></div>
             </div></section>
         </div></main><div style="height: 150vh"></div><script src="/js/main.js"></script><script src="/js/board.js"></script></body></html>`;
-        const { page, errors } = await open(browser, WIDE, { path: '/made.html', route: [base + '/made.html', (r) => r.fulfill({ contentType: 'text/html', body: html })] });
+        const { page, errors } = await open(browser, WIDE, {
+            path: '/made.html',
+            route: [base + '/made.html', (r) => r.fulfill({ contentType: 'text/html', body: html })],
+        });
         // The panel holds its board whole, and the panel under it keeps its gap
-        const held = () => page.evaluate(() => { const h = document.getElementById('H'), b = h.querySelector(':scope > .panel-body'), inner = b.querySelector('.board');
-            return { inside: b.scrollHeight - b.clientHeight, blank: Math.round(b.getBoundingClientRect().bottom - inner.getBoundingClientRect().bottom - parseFloat(getComputedStyle(b).paddingBottom)) }; });
-        const gap = async () => { const [h, o] = [await cells(page, 'H'), await cells(page, 'O')]; return o[1] - (h[1] + h[3]); };
+        const held = () =>
+            page.evaluate(() => {
+                const h = document.getElementById('H'),
+                    b = h.querySelector(':scope > .panel-body'),
+                    inner = b.querySelector('.board');
+                return {
+                    inside: b.scrollHeight - b.clientHeight,
+                    blank: Math.round(b.getBoundingClientRect().bottom - inner.getBoundingClientRect().bottom - parseFloat(getComputedStyle(b).paddingBottom)),
+                };
+            });
+        const gap = async () => {
+            const [h, o] = [await cells(page, 'H'), await cells(page, 'O')];
+            return o[1] - (h[1] + h[3]);
+        };
         let got = await held();
         assert.deepEqual([got.inside <= 1, got.blank < 32, await gap()], [true, true, 1], `held at first: ${JSON.stringify(got)}`);
         // Each board's controls are its own: the panel's title, grip and corner aren't its blocks', and the
         // inner board's Reset and Add widget sit with the panel's tools
-        assert.deepEqual(await page.evaluate(() => [document.querySelector('#H > .panel-head .panel-grip').getAttribute('aria-label'), document.querySelector('#A > .panel-grab .panel-grip').getAttribute('aria-label'),
-            !!document.querySelector('#H > .panel-head > .panel-tools > .board-tools'), document.querySelectorAll('.board-bar').length]),
-            ['Move Host with the arrow keys', 'Move Block A with the arrow keys', true, 1], 'controls');
+        assert.deepEqual(
+            await page.evaluate(() => [
+                document.querySelector('#H > .panel-head .panel-grip').getAttribute('aria-label'),
+                document.querySelector('#A > .panel-grab .panel-grip').getAttribute('aria-label'),
+                !!document.querySelector('#H > .panel-head > .panel-tools > .board-tools'),
+                document.querySelectorAll('.board-bar').length,
+            ]),
+            ['Move Host with the arrow keys', 'Move Block A with the arrow keys', true, 1],
+            'controls',
+        );
         // A headless panel is named by its label, not by a block's title inside it
-        assert.equal(await page.evaluate(() => document.querySelector('#G > .panel-grab .panel-grip').getAttribute('aria-label')), 'Move Second with the arrow keys', 'a headless host\'s grip');
+        assert.equal(
+            await page.evaluate(() => document.querySelector('#G > .panel-grab .panel-grip').getAttribute('aria-label')),
+            'Move Second with the arrow keys',
+            "a headless host's grip",
+        );
         // Pointed at, the panel shows its tools and corner, not its blocks'
-        await page.mouse.move(...await page.locator('#H > .panel-head').boundingBox().then((b) => [b.x + 200, b.y + 10]));
+        await page.mouse.move(
+            ...(await page
+                .locator('#H > .panel-head')
+                .boundingBox()
+                .then((b) => [b.x + 200, b.y + 10])),
+        );
         await sleep(400);
-        assert.deepEqual(await page.evaluate(() => ['#H > .panel-head > .panel-tools', '#H > .panel-edge[data-dir="se"]', '#A > .panel-grab > .panel-tools', '#A > .panel-edge[data-dir="se"]'].map((q) => getComputedStyle(document.querySelector(q)).opacity)), ['1', '1', '0', '0'], 'tools shown pointing at the panel');
+        assert.deepEqual(
+            await page.evaluate(() =>
+                [
+                    '#H > .panel-head > .panel-tools',
+                    '#H > .panel-edge[data-dir="se"]',
+                    '#A > .panel-grab > .panel-tools',
+                    '#A > .panel-edge[data-dir="se"]',
+                ].map((q) => getComputedStyle(document.querySelector(q)).opacity),
+            ),
+            ['1', '1', '0', '0'],
+            'tools shown pointing at the panel',
+        );
         // A block carried stays under the pointer, the page scrolled under it too; dropped lower, the panel grows to hold it
-        const g = await page.locator('#A > .panel-grab').boundingBox(), x = g.x + 20, y = g.y + g.height / 2;
+        const g = await page.locator('#A > .panel-grab').boundingBox(),
+            x = g.x + 20,
+            y = g.y + g.height / 2;
         const a0 = await page.locator('#A').boundingBox();
         await page.mouse.move(x, y);
         await page.mouse.down();
         await page.mouse.move(x + 6, y + 6);
         await page.mouse.move(x + 10, y + 260, { steps: 8 });
-        assert.equal(await page.evaluate(() => { scrollBy({ top: 60, behavior: 'instant' }); return scrollY; }), 60, 'the page scrolled under the carried block');
+        assert.equal(
+            await page.evaluate(() => {
+                scrollBy({ top: 60, behavior: 'instant' });
+                return scrollY;
+            }),
+            60,
+            'the page scrolled under the carried block',
+        );
         await page.mouse.move(x + 10, y + 262);
         await frames(page);
-        const a1 = await page.evaluate(() => { const r = document.getElementById('A').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
-        assert.deepEqual([Math.abs(a1.x - (a0.x + a0.width / 2 + 10)) < 6, Math.abs(a1.y - (a0.y + a0.height / 2 + 262)) < 6], [true, true], `carried block under the pointer ${JSON.stringify([a0, a1])}`);
+        const a1 = await page.evaluate(() => {
+            const r = document.getElementById('A').getBoundingClientRect();
+            return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+        });
+        assert.deepEqual(
+            [Math.abs(a1.x - (a0.x + a0.width / 2 + 10)) < 6, Math.abs(a1.y - (a0.y + a0.height / 2 + 262)) < 6],
+            [true, true],
+            `carried block under the pointer ${JSON.stringify([a0, a1])}`,
+        );
         await page.mouse.up();
         await sleep(500);
         got = await held();
         const a = await cells(page, 'A');
-        assert.deepEqual([a[0], a[1] > 4, got.inside <= 1, got.blank < 32, await gap(), !!await page.evaluate(() => localStorage.getItem('board:made-in')), await page.evaluate(() => !document.querySelector('#H .board-tools button:nth-of-type(2)').hidden)],
-            [1, true, true, true, 1, true, true], `dropped lower: A ${a}, ${JSON.stringify(got)}`);
+        assert.deepEqual(
+            [
+                a[0],
+                a[1] > 4,
+                got.inside <= 1,
+                got.blank < 32,
+                await gap(),
+                !!(await page.evaluate(() => localStorage.getItem('board:made-in'))),
+                await page.evaluate(() => !document.querySelector('#H .board-tools button:nth-of-type(2)').hidden),
+            ],
+            [1, true, true, true, 1, true, true],
+            `dropped lower: A ${a}, ${JSON.stringify(got)}`,
+        );
         // Its own Reset puts the blocks back, and the panel holds them as they were
         await page.click('#H .board-tools button:nth-of-type(2)', { force: true });
         await sleep(500);
         got = await held();
         assert.deepEqual([await cells(page, 'A'), got.inside <= 1, got.blank < 32], [[1, 1, 12, 4], true, true], `reset: ${JSON.stringify(got)}`);
         // Its panel without a blur (a lean board drops it), so the window places a carried block: it stays under the pointer as the page scrolls
-        await page.evaluate(() => { document.getElementById('H').style.backdropFilter = 'none'; scrollTo({ top: 0, behavior: 'instant' }); });
+        await page.evaluate(() => {
+            document.getElementById('H').style.backdropFilter = 'none';
+            scrollTo({ top: 0, behavior: 'instant' });
+        });
         {
-            const g = await page.locator('#A > .panel-grab').boundingBox(), x = g.x + 20, y = g.y + g.height / 2, a0 = await page.locator('#A').boundingBox();
+            const g = await page.locator('#A > .panel-grab').boundingBox(),
+                x = g.x + 20,
+                y = g.y + g.height / 2,
+                a0 = await page.locator('#A').boundingBox();
             await page.mouse.move(x, y);
             await page.mouse.down();
             await page.mouse.move(x + 6, y + 6);
@@ -1683,33 +2493,60 @@ const TESTS = {
             await page.evaluate(() => scrollBy({ top: 60, behavior: 'instant' }));
             await page.mouse.move(x + 10, y + 262);
             await frames(page);
-            const a1 = await page.evaluate(() => { const r = document.getElementById('A').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+            const a1 = await page.evaluate(() => {
+                const r = document.getElementById('A').getBoundingClientRect();
+                return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+            });
             await page.keyboard.press('Escape');
             await page.mouse.up();
             await sleep(300);
-            assert.deepEqual([Math.abs(a1.x - (a0.x + a0.width / 2 + 10)) < 6, Math.abs(a1.y - (a0.y + a0.height / 2 + 262)) < 6, await cells(page, 'A')], [true, true, [1, 1, 12, 4]], `carried in a panel with no blur ${JSON.stringify([a0, a1])}`);
-            await page.evaluate(() => { document.getElementById('H').style.backdropFilter = 'blur(4px)'; scrollTo({ top: 0, behavior: 'instant' }); });
+            assert.deepEqual(
+                [Math.abs(a1.x - (a0.x + a0.width / 2 + 10)) < 6, Math.abs(a1.y - (a0.y + a0.height / 2 + 262)) < 6, await cells(page, 'A')],
+                [true, true, [1, 1, 12, 4]],
+                `carried in a panel with no blur ${JSON.stringify([a0, a1])}`,
+            );
+            await page.evaluate(() => {
+                document.getElementById('H').style.backdropFilter = 'blur(4px)';
+                scrollTo({ top: 0, behavior: 'instant' });
+            });
         }
         // A block hidden comes back from the panel's ＋
         await page.click('#B > .panel-grab .panel-close', { force: true });
         await sleep(300);
         assert.ok(await page.evaluate(() => document.getElementById('B').hidden), 'B hidden by its ✕');
         await page.click('#H .board-tools button:nth-of-type(1)', { force: true });
-        assert.ok(await page.evaluate(() => document.getElementById('made-in-menu').matches(':popover-open')), 'the panel\'s ＋ opens its menu');
+        assert.ok(await page.evaluate(() => document.getElementById('made-in-menu').matches(':popover-open')), "the panel's ＋ opens its menu");
         // Its items are the menu's, not the panel's tool squares, and a press in the menu is no grab of the panel
-        const item = await page.evaluate(() => { const b = document.querySelector('#made-in-menu button'); return [b.offsetWidth, b.scrollWidth <= b.clientWidth]; });
-        const mb = await page.locator('#made-in-menu').boundingBox(), h0 = await cells(page, 'H');
+        const item = await page.evaluate(() => {
+            const b = document.querySelector('#made-in-menu button');
+            return [b.offsetWidth, b.scrollWidth <= b.clientWidth];
+        });
+        const mb = await page.locator('#made-in-menu').boundingBox(),
+            h0 = await cells(page, 'H');
         const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id, [mb.x + mb.width / 2, mb.y + 2]);
         await page.mouse.move(mb.x + mb.width / 2, mb.y + 2); // its padding, above its first item
         await page.mouse.down();
         await page.mouse.move(mb.x + mb.width / 2 + 200, mb.y + 202, { steps: 5 });
         await page.mouse.up();
         await sleep(300);
-        assert.deepEqual([item[0] > 60, item[1], hit, await cells(page, 'H')], [true, true, 'made-in-menu', h0], `the menu: [its item ${item[0]}px wide, its label whole, pressed in its padding, the panel where it was]`);
-        if (!await page.evaluate(() => document.getElementById('made-in-menu').matches(':popover-open'))) await page.click('#H .board-tools button:nth-of-type(1)', { force: true }); // let go outside it, it closed
+        assert.deepEqual(
+            [item[0] > 60, item[1], hit, await cells(page, 'H')],
+            [true, true, 'made-in-menu', h0],
+            `the menu: [its item ${item[0]}px wide, its label whole, pressed in its padding, the panel where it was]`,
+        );
+        if (!(await page.evaluate(() => document.getElementById('made-in-menu').matches(':popover-open'))))
+            await page.click('#H .board-tools button:nth-of-type(1)', { force: true }); // let go outside it, it closed
         await page.click('#made-in-menu button', { force: true });
         await sleep(400);
-        assert.deepEqual([await page.evaluate(() => document.getElementById('B').hidden), await cells(page, 'B'), await page.evaluate(() => document.querySelector('#H .board-tools button:nth-of-type(2)').hidden)], [false, [13, 1, 12, 4], true], 'B hidden and added back: [hidden, its cells, the ↺ hidden at the default]');
+        assert.deepEqual(
+            [
+                await page.evaluate(() => document.getElementById('B').hidden),
+                await cells(page, 'B'),
+                await page.evaluate(() => document.querySelector('#H .board-tools button:nth-of-type(2)').hidden),
+            ],
+            [false, [13, 1, 12, 4], true],
+            'B hidden and added back: [hidden, its cells, the ↺ hidden at the default]',
+        );
         // Narrowed to half the board (a 700px body) by keys, the panel's board is a mid tier's, 12 columns.
         // Its blocks arranged there, the panel narrowed to a third (470px) by its edge: the resize goes
         // through, and the board is a phone's, 6 columns, its blocks stacked full width
@@ -1717,32 +2554,53 @@ const TESTS = {
         await page.focus('#H > .panel-edge[data-dir="se"]');
         for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowLeft');
         await sleep(600);
-        assert.equal(await inner(), '12', 'half: the inner board\'s columns');
+        assert.equal(await inner(), '12', "half: the inner board's columns");
         await page.focus('#A > .panel-grab .panel-grip');
         await page.keyboard.press('ArrowDown');
         await sleep(400);
-        const e = await page.locator('#H > .panel-edge[data-dir="e"]').boundingBox(), cw = await page.evaluate(() => document.querySelector('.board').clientWidth / 24);
+        const e = await page.locator('#H > .panel-edge[data-dir="e"]').boundingBox(),
+            cw = await page.evaluate(() => document.querySelector('.board').clientWidth / 24);
         await page.mouse.move(e.x + e.width / 2, e.y + e.height / 2);
         await page.mouse.down();
         await page.mouse.move(e.x + e.width / 2 - 4 * cw, e.y + e.height / 2, { steps: 10 });
         await sleep(300); // the inner board has crossed into the phone tier under the pointer
         await page.mouse.up();
         await sleep(600);
-        assert.equal((await cells(page, 'H'))[2], 8, 'the panel resized across its board\'s tiers');
+        assert.equal((await cells(page, 'H'))[2], 8, "the panel resized across its board's tiers");
         got = await held();
         const [ia, ib] = [await cells(page, 'A'), await cells(page, 'B')];
-        assert.deepEqual([await page.evaluate(() => getComputedStyle(document.querySelector('#H .board')).getPropertyValue('--cols').trim()), ia[2], ib[2], ib[1] > ia[1], got.inside <= 1], ['6', 6, 6, true, true], `narrowed: A ${ia}, B ${ib}, ${JSON.stringify(got)}`);
+        assert.deepEqual(
+            [
+                await page.evaluate(() => getComputedStyle(document.querySelector('#H .board')).getPropertyValue('--cols').trim()),
+                ia[2],
+                ib[2],
+                ib[1] > ia[1],
+                got.inside <= 1,
+            ],
+            ['6', 6, 6, true, true],
+            `narrowed: A ${ia}, B ${ib}, ${JSON.stringify(got)}`,
+        );
         return errors;
     },
     async "a box its page fills after the first measure grows to hold it: the Lounge's Discord roster"(browser) {
         const all = [];
-        const roster = { name: 'Doshus', presence_count: 40, members: Array.from({ length: 40 }, (_, i) => ({ username: `u${i}`, avatar_url: `${base}/doshusfavi.ico`, status: 'online' })) };
-        const reply = async (r) => { await sleep(900); r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(roster) }); };
+        const roster = {
+            name: 'Doshus',
+            presence_count: 40,
+            members: Array.from({ length: 40 }, (_, i) => ({ username: `u${i}`, avatar_url: `${base}/doshusfavi.ico`, status: 'online' })),
+        };
+        const reply = async (r) => {
+            await sleep(900);
+            r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(roster) });
+        };
         for (const opts of [WIDE, PHONE]) {
             const { page, errors } = await open(browser, opts, { path: '/thelounge.html', route: ['https://discord.com/api/guilds/**', reply] });
             all.push(...errors);
             await sleep(1200);
-            const got = await page.evaluate(() => { const b = document.querySelector('#discord .panel-body'); return [b.querySelectorAll('.discord-member').length, b.scrollHeight - b.clientHeight]; });
+            const got = await page.evaluate(() => {
+                const b = document.querySelector('#discord .panel-body');
+                return [b.querySelectorAll('.discord-member').length, b.scrollHeight - b.clientHeight];
+            });
             assert.deepEqual([got[0], got[1] <= 1], [12, true], `${opts.viewport.width}px: [avatars shown, nothing scrolls inside] (scrolls ${got[1]}px)`);
             await page.context().close();
         }
@@ -1756,12 +2614,27 @@ const TESTS = {
             all.push(...errors);
             await center(page, 'amazonian');
             await page.focus('#amazonian > .panel-edge[data-dir="se"]');
-            for (const [key, n] of [['ArrowLeft', 8], ['ArrowRight', 11]]) for (let i = 0; i < n; i++) { await page.keyboard.press(key); await sleep(30); }
+            for (const [key, n] of [
+                ['ArrowLeft', 8],
+                ['ArrowRight', 11],
+            ])
+                for (let i = 0; i < n; i++) {
+                    await page.keyboard.press(key);
+                    await sleep(30);
+                }
             await sleep(1600);
             assert.deepEqual(await cells(page, 'amazonian'), [1, 59, 24, 17], 'Amazonian narrowed and widened by keys, gliding');
             // Collapsed, its ▾ turns as it did: measuring it lands only what can change a size
             await page.click('#amazonian > .panel-head .panel-collapse', { force: true });
-            assert.ok(await page.evaluate(() => document.querySelector('#amazonian > .panel-head .panel-collapse').getAnimations().some((a) => a.transitionProperty === 'rotate' && a.playState === 'running')), 'the ▾ turning as it collapses');
+            assert.ok(
+                await page.evaluate(() =>
+                    document
+                        .querySelector('#amazonian > .panel-head .panel-collapse')
+                        .getAnimations()
+                        .some((a) => a.transitionProperty === 'rotate' && a.playState === 'running'),
+                ),
+                'the ▾ turning as it collapses',
+            );
             await page.context().close();
         }
         // Dragged narrower by its side edge, the Lounge box lands as tall as it holds at the width it snaps to
@@ -1781,16 +2654,36 @@ const TESTS = {
                 await page.mouse.move(e.x + e.width / 2 + dx, e.y + e.height / 2, { steps: 10 });
                 await page.mouse.up();
                 await sleep(500);
-                slack.push(await page.evaluate(() => { const p = document.getElementById('lounge'), b = p.querySelector(':scope > .panel-body'), row = parseFloat(getComputedStyle(p.parentElement).gridAutoRows);
-                    const end = Math.max(...[...b.children].map((k) => k.getBoundingClientRect().bottom + parseFloat(getComputedStyle(k).marginBottom))) + parseFloat(getComputedStyle(b).paddingBottom);
-                    return b.getBoundingClientRect().bottom - end >= row || b.scrollHeight - b.clientHeight > 1 ? `${p.style.getPropertyValue('--w')} wide: ${Math.round(b.getBoundingClientRect().bottom - end)}px below, ${b.scrollHeight - b.clientHeight}px inside` : 0; }));
+                slack.push(
+                    await page.evaluate(() => {
+                        const p = document.getElementById('lounge'),
+                            b = p.querySelector(':scope > .panel-body'),
+                            row = parseFloat(getComputedStyle(p.parentElement).gridAutoRows);
+                        const end =
+                            Math.max(...[...b.children].map((k) => k.getBoundingClientRect().bottom + parseFloat(getComputedStyle(k).marginBottom))) +
+                            parseFloat(getComputedStyle(b).paddingBottom);
+                        return b.getBoundingClientRect().bottom - end >= row || b.scrollHeight - b.clientHeight > 1
+                            ? `${p.style.getPropertyValue('--w')} wide: ${Math.round(b.getBoundingClientRect().bottom - end)}px below, ${b.scrollHeight - b.clientHeight}px inside`
+                            : 0;
+                    }),
+                );
             }
             assert.deepEqual(slack.filter(Boolean), [], 'the Lounge box narrowed by its side edge');
             await page.context().close();
         }
         // A save from before that fix, holding a panel above the board, loads with the panel on it
         {
-            const { page, errors } = await open(browser, WIDE, { path: '/thelounge.html', init: () => { try { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('board:lounge', JSON.stringify({ v: 2, cols: 24, items: [{ id: 'picks', x: 1, y: -10, w: 12, h: 34 }] })); } } catch {} } });
+            const { page, errors } = await open(browser, WIDE, {
+                path: '/thelounge.html',
+                init: () => {
+                    try {
+                        if (!sessionStorage.getItem('seeded')) {
+                            sessionStorage.setItem('seeded', '1');
+                            localStorage.setItem('board:lounge', JSON.stringify({ v: 2, cols: 24, items: [{ id: 'picks', x: 1, y: -10, w: 12, h: 34 }] }));
+                        }
+                    } catch {}
+                },
+            });
             all.push(...errors);
             assert.ok((await cells(page, 'picks'))[1] >= 1, `a saved row above the board: ${await cells(page, 'picks')}`);
             await page.context().close();
@@ -1806,10 +2699,15 @@ const TESTS = {
             await page.mouse.move(e.x + e.width / 2 - 700, e.y + e.height / 2 + 40, { steps: 10 });
             await page.mouse.up();
             await sleep(500);
-            const got = await cells(page, 'picks'), kept = await page.evaluate(() => JSON.parse(localStorage.getItem('board:lounge')).items.find((i) => i.id === 'picks').y);
+            const got = await cells(page, 'picks'),
+                kept = await page.evaluate(() => JSON.parse(localStorage.getItem('board:lounge')).items.find((i) => i.id === 'picks').y);
             await page.reload();
             await sleep(800);
-            assert.deepEqual([got[1] >= 1, kept >= 1, (await cells(page, 'picks'))[1] >= 1], [true, true, true], `picks narrowed from its top corner: ${got}, saved at row ${kept}`);
+            assert.deepEqual(
+                [got[1] >= 1, kept >= 1, (await cells(page, 'picks'))[1] >= 1],
+                [true, true, true],
+                `picks narrowed from its top corner: ${got}, saved at row ${kept}`,
+            );
             await page.context().close();
         }
         return all;
@@ -1819,21 +2717,66 @@ const TESTS = {
         // Tops of what each block holds, from the box's content edge, on the page before (its chart rose 11px past it; stacked, 16)
         const was = { 1440: [0, -11, 277, 597], 901: [0, -11, 277, 597], 390: [291, -16, 756, 1037] };
         // Each read where it would sit at its block's top: a block holds what it holds in its middle, in the room its rows round up to
-        const tops = (page) => page.evaluate(() => { const b = document.querySelector('#finance > .panel-body'), top = b.getBoundingClientRect().top + parseFloat(getComputedStyle(b).paddingTop);
-            const lift = (n) => { const body = n.closest('.panel-body'), k = [...body.children].find((c) => c.checkVisibility() && getComputedStyle(c).position !== 'absolute');
-                return k.getBoundingClientRect().top - parseFloat(getComputedStyle(k).marginTop) - body.getBoundingClientRect().top - parseFloat(getComputedStyle(body).paddingTop); };
-            return ['#fin-intro p', '.btc-chart-widget', '.credit-card-carousel', '.quickLinks'].map((q) => { const n = document.querySelector(q); return Math.round(n.getBoundingClientRect().top - top - lift(n)); }); });
-        for (const opts of [{ viewport: { width: 1440, height: 900 } }, { ...FOLD, viewport: { width: 901, height: 700 } }, { ...PHONE, viewport: { width: 390, height: 700 } }]) {
+        const tops = (page) =>
+            page.evaluate(() => {
+                const b = document.querySelector('#finance > .panel-body'),
+                    top = b.getBoundingClientRect().top + parseFloat(getComputedStyle(b).paddingTop);
+                const lift = (n) => {
+                    const body = n.closest('.panel-body'),
+                        k = [...body.children].find((c) => c.checkVisibility() && getComputedStyle(c).position !== 'absolute');
+                    return (
+                        k.getBoundingClientRect().top -
+                        parseFloat(getComputedStyle(k).marginTop) -
+                        body.getBoundingClientRect().top -
+                        parseFloat(getComputedStyle(body).paddingTop)
+                    );
+                };
+                return ['#fin-intro p', '.btc-chart-widget', '.credit-card-carousel', '.quickLinks'].map((q) => {
+                    const n = document.querySelector(q);
+                    return Math.round(n.getBoundingClientRect().top - top - lift(n));
+                });
+            });
+        for (const opts of [
+            { viewport: { width: 1440, height: 900 } },
+            { ...FOLD, viewport: { width: 901, height: 700 } },
+            { ...PHONE, viewport: { width: 390, height: 700 } },
+        ]) {
             const { page, errors } = await open(browser, opts, { path: '/' });
             all.push(...errors);
-            const got = await tops(page), w = opts.viewport.width;
-            assert.deepEqual(got.map((t, i) => Math.abs(t - was[w][i]) <= 16), [true, true, true, true], `${w}px: tops of the intro, chart, cards and freeze buttons ${got} (was ${was[w]})`);
+            const got = await tops(page),
+                w = opts.viewport.width;
+            assert.deepEqual(
+                got.map((t, i) => Math.abs(t - was[w][i]) <= 16),
+                [true, true, true, true],
+                `${w}px: tops of the intro, chart, cards and freeze buttons ${got} (was ${was[w]})`,
+            );
             // The chart as wide as it was (40% of the box beside the links; the box's width stacked), the first two links side by side as they were
-            const look = await page.evaluate(() => { const c = document.querySelector('.btc-chart-widget').getBoundingClientRect().width, [a, b] = [...document.querySelectorAll('#fin-intro .button-group > a')].map((x) => x.getBoundingClientRect().top);
-                return [Math.round(c), a === b]; });
-            assert.deepEqual([Math.abs(look[0] - { 1440: 466, 901: 334, 390: 308 }[w]) <= 24, look[1] || w === 390], [true, true], `${w}px: [chart width ${look[0]}, links side by side]`);
+            const look = await page.evaluate(() => {
+                const c = document.querySelector('.btc-chart-widget').getBoundingClientRect().width,
+                    [a, b] = [...document.querySelectorAll('#fin-intro .button-group > a')].map((x) => x.getBoundingClientRect().top);
+                return [Math.round(c), a === b];
+            });
+            assert.deepEqual(
+                [Math.abs(look[0] - { 1440: 466, 901: 334, 390: 308 }[w]) <= 24, look[1] || w === 390],
+                [true, true],
+                `${w}px: [chart width ${look[0]}, links side by side]`,
+            );
             // In the box's accent, as before (a board in a panel takes its panel's)
-            assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#fin-freeze .qlBtn')).borderColor), await page.evaluate(() => { const b = document.createElement('a'); b.className = 'qlBtn'; const q = document.createElement('div'); q.className = 'qlBtns'; q.append(b); document.querySelector('#finance > .panel-body').append(q); const c = getComputedStyle(b).borderColor; q.remove(); return c; }), `${w}px: the freeze buttons' color`);
+            assert.equal(
+                await page.evaluate(() => getComputedStyle(document.querySelector('#fin-freeze .qlBtn')).borderColor),
+                await page.evaluate(() => {
+                    const b = document.createElement('a');
+                    b.className = 'qlBtn';
+                    const q = document.createElement('div');
+                    q.className = 'qlBtns';
+                    q.append(b);
+                    document.querySelector('#finance > .panel-body').append(q);
+                    const c = getComputedStyle(b).borderColor;
+                    q.remove();
+                    return c;
+                }),
+                `${w}px: the freeze buttons' color`,
+            );
             await page.context().close();
         }
         // Carried by its strip, the chart goes to the box's left; the box holds its blocks, the move is saved for the next visit
@@ -1843,12 +2786,20 @@ const TESTS = {
         const cw = await page.evaluate(() => document.querySelector('#finance .board').clientWidth / 24);
         await drag(page, '#fin-chart > .panel-grab', -14 * cw, 0);
         await sleep(400);
-        const held = () => page.evaluate(() => { const b = document.querySelector('#finance > .panel-body'); return b.scrollHeight - b.clientHeight; });
-        assert.deepEqual([(await cells(page, 'fin-chart'))[0], await held() <= 1, !!await page.evaluate(() => localStorage.getItem('board:home-finance'))], [1, true, true], `chart carried left: ${await cells(page, 'fin-chart')}`);
+        const held = () =>
+            page.evaluate(() => {
+                const b = document.querySelector('#finance > .panel-body');
+                return b.scrollHeight - b.clientHeight;
+            });
+        assert.deepEqual(
+            [(await cells(page, 'fin-chart'))[0], (await held()) <= 1, !!(await page.evaluate(() => localStorage.getItem('board:home-finance')))],
+            [1, true, true],
+            `chart carried left: ${await cells(page, 'fin-chart')}`,
+        );
         await page.reload();
         await page.evaluate(() => document.fonts.ready);
         await sleep(600);
-        assert.deepEqual([(await cells(page, 'fin-chart'))[0], await held() <= 1], [1, true], 'after a reload');
+        assert.deepEqual([(await cells(page, 'fin-chart'))[0], (await held()) <= 1], [1, true], 'after a reload');
         // Narrowed past 770.5px of box by its edge, the blocks it had stay in view, fitted into the
         // stacking grid, until it's let go (the chart was 2px wide in the old cells)
         await page.evaluate(() => localStorage.clear());
@@ -1873,22 +2824,58 @@ const TESTS = {
         await page.focus('#finance > .panel-edge[data-dir="se"]');
         for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowLeft');
         await sleep(800);
-        const stack = await page.evaluate(() => ['fin-chart', 'fin-intro', 'fin-cards', 'fin-freeze'].map((id) => +document.getElementById(id).style.getPropertyValue('--y')));
-        assert.deepEqual([stack.every((y, i) => !i || y > stack[i - 1]), await page.evaluate(() => getComputedStyle(document.querySelector('#finance .board')).getPropertyValue('--cols').trim()), await held() <= 1], [true, '12', true], `narrowed: rows ${stack}`);
+        const stack = await page.evaluate(() =>
+            ['fin-chart', 'fin-intro', 'fin-cards', 'fin-freeze'].map((id) => +document.getElementById(id).style.getPropertyValue('--y')),
+        );
+        assert.deepEqual(
+            [
+                stack.every((y, i) => !i || y > stack[i - 1]),
+                await page.evaluate(() => getComputedStyle(document.querySelector('#finance .board')).getPropertyValue('--cols').trim()),
+                (await held()) <= 1,
+            ],
+            [true, '12', true],
+            `narrowed: rows ${stack}`,
+        );
         await page.context().close();
         // Windows swept across the box's tiers: no ResizeObserver loop (the inner board read its tier
         // inside the observer's pass), no width written on the inner board (it restyled every block), and
         // the card's rows right the frame the page crosses into the mid tier (measured at the new width)
         {
-            const { page: sw, errors: swe } = await open(browser, { viewport: { width: 1200, height: 900 } }, { path: '/', init: () => { window.__loops = 0; addEventListener('error', (e) => { if (/ResizeObserver/.test(e.message)) window.__loops++; }); } });
+            const { page: sw, errors: swe } = await open(
+                browser,
+                { viewport: { width: 1200, height: 900 } },
+                {
+                    path: '/',
+                    init: () => {
+                        window.__loops = 0;
+                        addEventListener('error', (e) => {
+                            if (/ResizeObserver/.test(e.message)) window.__loops++;
+                        });
+                    },
+                },
+            );
             all.push(...swe);
-            const settledH = async () => { await sleep(700); return (await cells(sw, 'socials'))[3]; };
+            const settledH = async () => {
+                await sleep(700);
+                return (await cells(sw, 'socials'))[3];
+            };
             await sw.setViewportSize({ width: 1000, height: 900 });
             await frames(sw);
             const first = (await cells(sw, 'socials'))[3];
-            assert.equal(first, await settledH(), 'the card\'s rows the frame the page crosses into the mid tier');
-            for (const width of [920, 900, 880, 860, 700, 560, 540, 520, 480, 900, 1440]) { await sw.setViewportSize({ width, height: 900 }); await frames(sw); await sleep(120); }
-            assert.deepEqual([await sw.evaluate(() => window.__loops), await sw.evaluate(() => document.querySelector('#finance .board').style.getPropertyValue('--board-w'))], [0, ''], '[ResizeObserver loops, the inner board\'s own --board-w]');
+            assert.equal(first, await settledH(), "the card's rows the frame the page crosses into the mid tier");
+            for (const width of [920, 900, 880, 860, 700, 560, 540, 520, 480, 900, 1440]) {
+                await sw.setViewportSize({ width, height: 900 });
+                await frames(sw);
+                await sleep(120);
+            }
+            assert.deepEqual(
+                [
+                    await sw.evaluate(() => window.__loops),
+                    await sw.evaluate(() => document.querySelector('#finance .board').style.getPropertyValue('--board-w')),
+                ],
+                [0, ''],
+                "[ResizeObserver loops, the inner board's own --board-w]",
+            );
             await sw.context().close();
         }
         return all.concat(errors);
@@ -1900,22 +2887,46 @@ const TESTS = {
         // flush with the player (Doshus, 2026-10-17: framed as the Lounge's memes), so the sites and links
         // sit two rows higher there
         const was = { 1440: [24, 64, 64, 633 - 32, 884 - 32], 901: [24, 64, 64, 608, 865], 390: [24, 89, 609, 941, 1480] };
-        for (const opts of [{ viewport: { width: 1440, height: 900 } }, { ...FOLD, viewport: { width: 901, height: 700 } }, { ...PHONE, viewport: { width: 390, height: 700 } }]) {
+        for (const opts of [
+            { viewport: { width: 1440, height: 900 } },
+            { ...FOLD, viewport: { width: 901, height: 700 } },
+            { ...PHONE, viewport: { width: 390, height: 700 } },
+        ]) {
             const { page, errors } = await open(browser, opts, { path: '/' });
             all.push(...errors);
             const w = opts.viewport.width;
-            const got = await page.evaluate(() => { const b = document.querySelector('#lounge > .panel-body'), top = b.getBoundingClientRect().top + parseFloat(getComputedStyle(b).paddingTop);
+            const got = await page.evaluate(() => {
+                const b = document.querySelector('#lounge > .panel-body'),
+                    top = b.getBoundingClientRect().top + parseFloat(getComputedStyle(b).paddingTop);
                 const at = (q) => Math.round(document.querySelector(q).getBoundingClientRect().top - top);
                 const r = (q) => document.querySelector(q).getBoundingClientRect();
-                const [meme, slot, spot, body, frame] = ['#lg-meme', '#lg-meme > .random-meme-fixed', '#lg-spotify', '#lg-spotify > .panel-body', '#lg-spotify iframe'].map(r);
-                return { tops: ['#lg-intro p', '#lg-spotify iframe', '#lg-meme > .random-meme-fixed', '#lg-sites p', '#lg-links .button-group'].map(at),
-                    flush: [meme.top - spot.top, meme.height - spot.height].map(Math.round), inset: [slot.left - meme.left, meme.bottom - slot.bottom].map(Math.round),
-                    player: [frame.top - body.top, frame.height - body.height, frame.height].map(Math.round) };
+                const [meme, slot, spot, body, frame] = [
+                    '#lg-meme',
+                    '#lg-meme > .random-meme-fixed',
+                    '#lg-spotify',
+                    '#lg-spotify > .panel-body',
+                    '#lg-spotify iframe',
+                ].map(r);
+                return {
+                    tops: ['#lg-intro p', '#lg-spotify iframe', '#lg-meme > .random-meme-fixed', '#lg-sites p', '#lg-links .button-group'].map(at),
+                    flush: [meme.top - spot.top, meme.height - spot.height].map(Math.round),
+                    inset: [slot.left - meme.left, meme.bottom - slot.bottom].map(Math.round),
+                    player: [frame.top - body.top, frame.height - body.height, frame.height].map(Math.round),
+                };
             });
             // Each block within 16px of its old spot; beside the player (above a phone) the meme block stands flush with it, its picture
             // inside its frame (a 2px border and 8px in); the player covers its block's body
-            assert.deepEqual([got.tops.map((t, i) => Math.abs(t - was[w][i]) <= 16), w === 390 || got.flush.every((d) => !d), got.inset, got.player.slice(0, 2), got.player[2] >= 500],
-                [[true, true, true, true, true], true, [10, 10], [0, 0], true], `${w}px: ${JSON.stringify(got)} (tops were ${was[w]})`);
+            assert.deepEqual(
+                [
+                    got.tops.map((t, i) => Math.abs(t - was[w][i]) <= 16),
+                    w === 390 || got.flush.every((d) => !d),
+                    got.inset,
+                    got.player.slice(0, 2),
+                    got.player[2] >= 500,
+                ],
+                [[true, true, true, true, true], true, [10, 10], [0, 0], true],
+                `${w}px: ${JSON.stringify(got)} (tops were ${was[w]})`,
+            );
             await page.context().close();
         }
         // The meme carried by its strip to the box's left: it lands, the box holds its blocks, the move is saved
@@ -1925,8 +2936,16 @@ const TESTS = {
         const cw = await page.evaluate(() => document.querySelector('#lounge .board').clientWidth / 24);
         await drag(page, '#lg-meme > .panel-grab', -12 * cw, 0);
         await sleep(400);
-        const held = () => page.evaluate(() => { const b = document.querySelector('#lounge > .panel-body'); return b.scrollHeight - b.clientHeight; });
-        assert.deepEqual([(await cells(page, 'lg-meme'))[0], await held() <= 1, !!await page.evaluate(() => localStorage.getItem('board:home-lounge'))], [1, true, true], `meme carried left: ${await cells(page, 'lg-meme')}`);
+        const held = () =>
+            page.evaluate(() => {
+                const b = document.querySelector('#lounge > .panel-body');
+                return b.scrollHeight - b.clientHeight;
+            });
+        assert.deepEqual(
+            [(await cells(page, 'lg-meme'))[0], (await held()) <= 1, !!(await page.evaluate(() => localStorage.getItem('board:home-lounge')))],
+            [1, true, true],
+            `meme carried left: ${await cells(page, 'lg-meme')}`,
+        );
         // Narrowed past 770.5px of box, its blocks stack: Spotify, the meme, the sites, the links
         await page.evaluate(() => localStorage.clear());
         await page.reload();
@@ -1934,17 +2953,39 @@ const TESTS = {
         await page.focus('#lounge > .panel-edge[data-dir="se"]');
         for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowLeft');
         await sleep(800);
-        const stack = await page.evaluate(() => ['lg-intro', 'lg-spotify', 'lg-meme', 'lg-sites', 'lg-links'].map((id) => +document.getElementById(id).style.getPropertyValue('--y')));
-        assert.deepEqual([stack.every((y, i) => !i || y > stack[i - 1]), await page.evaluate(() => getComputedStyle(document.querySelector('#lounge .board')).getPropertyValue('--cols').trim()), await held() <= 1], [true, '12', true], `narrowed: rows ${stack}`);
+        const stack = await page.evaluate(() =>
+            ['lg-intro', 'lg-spotify', 'lg-meme', 'lg-sites', 'lg-links'].map((id) => +document.getElementById(id).style.getPropertyValue('--y')),
+        );
+        assert.deepEqual(
+            [
+                stack.every((y, i) => !i || y > stack[i - 1]),
+                await page.evaluate(() => getComputedStyle(document.querySelector('#lounge .board')).getPropertyValue('--cols').trim()),
+                (await held()) <= 1,
+            ],
+            [true, '12', true],
+            `narrowed: rows ${stack}`,
+        );
         return all.concat(errors);
     },
     async "Home: the page's Reset puts every box's blocks back too, its Undo puts each back, and a box's own Reset keeps to its box"(browser) {
         const { page, errors } = await open(browser, WIDE, { path: '/' });
         const save = (name) => page.evaluate((k) => localStorage.getItem(k), `board:${name}`);
-        const shown = (sel, text) => page.evaluate(([sel, text]) => { const b = [...document.querySelectorAll(`${sel} button`)].find((x) => x.textContent === text); return !!b && !b.hidden; }, [sel, text]);
-        const press = (sel, text) => page.evaluate(([sel, text]) => [...document.querySelectorAll(`${sel} button`)].find((x) => x.textContent === text).click(), [sel, text]);
+        const shown = (sel, text) =>
+            page.evaluate(
+                ([sel, text]) => {
+                    const b = [...document.querySelectorAll(`${sel} button`)].find((x) => x.textContent === text);
+                    return !!b && !b.hidden;
+                },
+                [sel, text],
+            );
+        const press = (sel, text) =>
+            page.evaluate(([sel, text]) => [...document.querySelectorAll(`${sel} button`)].find((x) => x.textContent === text).click(), [sel, text]);
         const bar = '[data-board-bar="home"]';
-        const key = async (sel, k) => { await page.focus(sel); await page.keyboard.press(k); await sleep(400); };
+        const key = async (sel, k) => {
+            await page.focus(sel);
+            await page.keyboard.press(k);
+            await sleep(400);
+        };
         const hidden = (id) => page.evaluate((id) => document.getElementById(id).hidden, id);
         // A block hidden, its box no taller: the page, still at its default, offers its Reset (told by the box's board: the pictures in
         // view are in first, so no measure tells it)
@@ -1952,7 +2993,11 @@ const TESTS = {
         await steady(page);
         await page.click('#fin-chart > .panel-grab .panel-close', { force: true });
         await sleep(400);
-        assert.deepEqual([await save('home-finance') !== null, await save('home'), await shown(bar, 'Reset layout')], [true, null, true], 'a block hidden, the page at its default: its Reset shows');
+        assert.deepEqual(
+            [(await save('home-finance')) !== null, await save('home'), await shown(bar, 'Reset layout')],
+            [true, null, true],
+            'a block hidden, the page at its default: its Reset shows',
+        );
         // The Lounge's lowest block a row lower (its box grows to hold it), then the box itself a row lower: Reset puts every board at its
         // default, nothing saved, and Undo stays on offer once the boxes have measured again
         const links = await cells(page, 'lg-links');
@@ -1964,9 +3009,19 @@ const TESTS = {
         await sleep(600);
         const states = () => page.evaluate(() => [...document.querySelectorAll('.board-tools .sr-only')].map((s) => s.textContent));
         const said = () => page.evaluate(() => document.querySelector('[data-board-bar="home"] .sr-only').textContent);
-        assert.deepEqual([await cells(page, 'lg-links'), await hidden('fin-chart'), await Promise.all(['home', 'home-lounge', 'home-finance'].map(save)), await shown(bar, 'Undo reset'),
-            await shown('#amazonian > .panel-head', '↶'), (await states()).includes('Layout reset'), await said()],
-            [links, false, [null, null, null], true, false, false, 'Layout reset'], 'Reset: [the Lounge\'s links, the chart hidden, saves, Undo offered, an Undo on a box it changed nothing in, a box announcing it too, the page announcing]');
+        assert.deepEqual(
+            [
+                await cells(page, 'lg-links'),
+                await hidden('fin-chart'),
+                await Promise.all(['home', 'home-lounge', 'home-finance'].map(save)),
+                await shown(bar, 'Undo reset'),
+                await shown('#amazonian > .panel-head', '↶'),
+                (await states()).includes('Layout reset'),
+                await said(),
+            ],
+            [links, false, [null, null, null], true, false, false, 'Layout reset'],
+            "Reset: [the Lounge's links, the chart hidden, saves, Undo offered, an Undo on a box it changed nothing in, a box announcing it too, the page announcing]",
+        );
         // The Lounge's meme hidden since, then Undo: the Finance box as it was, saved again; the Lounge box keeps its change, a row lower on
         // the page as the visitor had it, and holds its blocks as they are now (a row shorter than it was)
         await page.click('#lg-meme > .panel-grab .panel-close', { force: true });
@@ -1975,22 +3030,64 @@ const TESTS = {
         await sleep(600);
         const [lounge, home] = [await save('home-lounge'), await save('home')];
         const box = (save) => JSON.parse(save).items.find((i) => i.id === 'lounge');
-        const fits = await page.evaluate(() => { const b = document.querySelector('#lounge > .panel-body'), r = b.getBoundingClientRect().bottom - b.querySelector('.board').getBoundingClientRect().bottom;
-            return b.scrollHeight - b.clientHeight <= 1 && r - parseFloat(getComputedStyle(b).paddingBottom) < 32; });
-        const undone = [await hidden('fin-chart'), await hidden('lg-meme'), await cells(page, 'lg-links'), await save('home-finance'), lounge !== null && lounge !== mine[1], box(home).y, fits, await said()];
-        assert.deepEqual(undone, [true, true, links, mine[2], true, box(mine[0]).y, true, 'Layout restored'], `Undo: [the chart hidden, the meme hidden, the links at their default, the Finance save, the Lounge's own, the box's row, it holds its blocks, the page announcing] ${JSON.stringify(undone)}`);
+        const fits = await page.evaluate(() => {
+            const b = document.querySelector('#lounge > .panel-body'),
+                r = b.getBoundingClientRect().bottom - b.querySelector('.board').getBoundingClientRect().bottom;
+            return b.scrollHeight - b.clientHeight <= 1 && r - parseFloat(getComputedStyle(b).paddingBottom) < 32;
+        });
+        const undone = [
+            await hidden('fin-chart'),
+            await hidden('lg-meme'),
+            await cells(page, 'lg-links'),
+            await save('home-finance'),
+            lounge !== null && lounge !== mine[1],
+            box(home).y,
+            fits,
+            await said(),
+        ];
+        assert.deepEqual(
+            undone,
+            [true, true, links, mine[2], true, box(mine[0]).y, true, 'Layout restored'],
+            `Undo: [the chart hidden, the meme hidden, the links at their default, the Finance save, the Lounge's own, the box's row, it holds its blocks, the page announcing] ${JSON.stringify(undone)}`,
+        );
         // The Lounge box's own Reset: its blocks only, the page and the Finance box left as they are
         await press('#lounge > .panel-head', '↺');
         await sleep(600);
-        assert.deepEqual([await hidden('lg-meme'), await save('home-lounge'), await save('home-finance'), await save('home'), await shown(bar, 'Reset layout')],
-            [false, null, mine[2], home, true], "the box's own Reset");
+        assert.deepEqual(
+            [await hidden('lg-meme'), await save('home-lounge'), await save('home-finance'), await save('home'), await shown(bar, 'Reset layout')],
+            [false, null, mine[2], home, true],
+            "the box's own Reset",
+        );
         return errors;
     },
-    async "Home: the page's Reset takes a box's saves in every tier (a box hidden, or narrowed into its smaller layout), and offers Undo only while it would put something back"(browser) {
+    async "Home: the page's Reset takes a box's saves in every tier (a box hidden, or narrowed into its smaller layout), and offers Undo only while it would put something back"(
+        browser,
+    ) {
         const all = [];
-        const saves = (page) => page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith('board:')).sort().map((k) => [k, localStorage.getItem(k)])));
-        const bar = (page) => page.evaluate(() => [...document.querySelectorAll('[data-board-bar="home"] button')].filter((b) => !b.hidden && !b.matches('.board-edit')).map((b) => b.textContent).join());
-        const press = async (page, sel) => { await page.evaluate((sel) => [...document.querySelectorAll(`${sel} button`)].find((b) => !b.hidden && /Reset|Undo|↺|↶/.test(b.textContent)).click(), sel); await sleep(700); await steady(page); };
+        const saves = (page) =>
+            page.evaluate(() =>
+                Object.fromEntries(
+                    Object.keys(localStorage)
+                        .filter((k) => k.startsWith('board:'))
+                        .sort()
+                        .map((k) => [k, localStorage.getItem(k)]),
+                ),
+            );
+        const bar = (page) =>
+            page.evaluate(() =>
+                [...document.querySelectorAll('[data-board-bar="home"] button')]
+                    .filter((b) => !b.hidden && !b.matches('.board-edit'))
+                    .map((b) => b.textContent)
+                    .join(),
+            );
+        const press = async (page, sel) => {
+            await page.evaluate(
+                (sel) => [...document.querySelectorAll(`${sel} button`)].find((b) => !b.hidden && /Reset|Undo|↺|↶/.test(b.textContent)).click(),
+                sel,
+            );
+            await sleep(700);
+            await steady(page);
+        };
         const custom = (page) => page.evaluate(() => document.querySelector('#lounge .board').hasAttribute('data-custom'));
         // A phone: the Lounge's links a row lower, then the whole box hidden (it has no width now). Reset clears every save, the box shows at
         // its default; Undo puts both saves back and hides the box again
@@ -2006,9 +3103,17 @@ const TESTS = {
             const before = await saves(page);
             assert.deepEqual(Object.keys(before), ['board:home-lounge:phone', 'board:home:phone'], 'arranged: the box and the page saved');
             await press(page, '[data-board-bar="home"]');
-            assert.deepEqual([await saves(page), await page.evaluate(() => document.getElementById('lounge').hidden), await custom(page), await bar(page)], [{}, false, false, 'Undo reset'], 'phone, Reset: [saves, the box hidden, its blocks custom, the bar]');
+            assert.deepEqual(
+                [await saves(page), await page.evaluate(() => document.getElementById('lounge').hidden), await custom(page), await bar(page)],
+                [{}, false, false, 'Undo reset'],
+                'phone, Reset: [saves, the box hidden, its blocks custom, the bar]',
+            );
             await press(page, '[data-board-bar="home"]');
-            assert.deepEqual([await saves(page), await page.evaluate(() => document.getElementById('lounge').hidden)], [before, true], 'phone, Undo: [saves, the box hidden]');
+            assert.deepEqual(
+                [await saves(page), await page.evaluate(() => document.getElementById('lounge').hidden)],
+                [before, true],
+                'phone, Undo: [saves, the box hidden]',
+            );
             await page.context().close();
         }
         // Wide, the page at its default and only the Lounge box's blocks arranged: after the page's Reset, the box's own Undo leaves the
@@ -2020,7 +3125,11 @@ const TESTS = {
         await sleep(400);
         await press(page, '[data-board-bar="home"]');
         await press(page, '#lounge > .panel-head');
-        assert.deepEqual([await page.evaluate(() => document.getElementById('lg-meme').hidden), await bar(page)], [true, 'Reset layout'], "the box's own Undo: [the meme hidden, the page's bar]");
+        assert.deepEqual(
+            [await page.evaluate(() => document.getElementById('lg-meme').hidden), await bar(page)],
+            [true, 'Reset layout'],
+            "the box's own Undo: [the meme hidden, the page's bar]",
+        );
         // The box then narrowed into its 12-column layout (its wide save, the meme hidden, still kept): the page's Reset widens the box back,
         // and its blocks come back at their default rather than from that save
         await page.focus('#lounge > .panel-edge[data-dir="se"]');
@@ -2030,7 +3139,11 @@ const TESTS = {
         const inner = () => page.evaluate(() => getComputedStyle(document.querySelector('#lounge .board')).getPropertyValue('--cols').trim());
         assert.equal(await inner(), '12', 'narrowed into its 12-column layout');
         await press(page, '[data-board-bar="home"]');
-        assert.deepEqual([await inner(), await page.evaluate(() => document.getElementById('lg-meme').hidden), await custom(page), await saves(page)], ['24', false, false, {}], 'narrowed, Reset: [columns, the meme hidden, custom, saves]');
+        assert.deepEqual(
+            [await inner(), await page.evaluate(() => document.getElementById('lg-meme').hidden), await custom(page), await saves(page)],
+            ['24', false, false, {}],
+            'narrowed, Reset: [columns, the meme hidden, custom, saves]',
+        );
         return all.concat(errors);
     },
     async "Home: the page's Reset keeps a box's Undo with storage blocked or full, and pressed mid-drag it lands"(browser) {
@@ -2038,14 +3151,38 @@ const TESTS = {
         // Storage that throws (cookies off), or that's full (writes refused, reads fine): a box's saves are kept for the visit, so the Reset holds
         // them as it would. The box narrowed into its 12-column layout and a block hidden there: the Reset widens it back, so Undo puts back a
         // tier's layout it's no longer in
-        const blocked = () => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Access is denied for this document.', 'SecurityError'); } });
-        const full = () => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; };
+        const blocked = () =>
+            Object.defineProperty(window, 'localStorage', {
+                get() {
+                    throw new DOMException('Access is denied for this document.', 'SecurityError');
+                },
+            });
+        const full = () => {
+            Storage.prototype.setItem = () => {
+                throw new DOMException('full', 'QuotaExceededError');
+            };
+        };
         for (const init of [blocked, full]) {
             const { page, errors } = await open(browser, WIDE, { path: '/', init });
             all.push(...errors);
-            const bar = () => page.evaluate(() => [...document.querySelectorAll('[data-board-bar="home"] button')].filter((b) => !b.hidden && !b.matches('.board-edit')).map((b) => b.textContent).join());
-            const press = async () => { await page.evaluate(() => [...document.querySelectorAll('[data-board-bar="home"] button')].find((b) => !b.hidden && /Reset|Undo/.test(b.textContent)).click()); await sleep(700); };
-            const box = () => page.evaluate(() => [getComputedStyle(document.querySelector('#lounge .board')).getPropertyValue('--cols').trim(), document.getElementById('lg-meme').hidden]);
+            const bar = () =>
+                page.evaluate(() =>
+                    [...document.querySelectorAll('[data-board-bar="home"] button')]
+                        .filter((b) => !b.hidden && !b.matches('.board-edit'))
+                        .map((b) => b.textContent)
+                        .join(),
+                );
+            const press = async () => {
+                await page.evaluate(() =>
+                    [...document.querySelectorAll('[data-board-bar="home"] button')].find((b) => !b.hidden && /Reset|Undo/.test(b.textContent)).click(),
+                );
+                await sleep(700);
+            };
+            const box = () =>
+                page.evaluate(() => [
+                    getComputedStyle(document.querySelector('#lounge .board')).getPropertyValue('--cols').trim(),
+                    document.getElementById('lg-meme').hidden,
+                ]);
             await center(page, 'lounge');
             await page.focus('#lounge > .panel-edge[data-dir="se"]');
             for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowLeft');
@@ -2055,7 +3192,7 @@ const TESTS = {
             await sleep(400);
             assert.deepEqual(await box(), ['12', true], `${init.name}, narrowed: [columns, the meme hidden]`);
             await press();
-            assert.deepEqual([...await box(), await bar()], ['24', false, 'Undo reset'], `${init.name}, after Reset: [columns, the meme hidden, the bar]`);
+            assert.deepEqual([...(await box()), await bar()], ['24', false, 'Undo reset'], `${init.name}, after Reset: [columns, the meme hidden, the bar]`);
             await press();
             assert.deepEqual(await box(), ['12', true], `${init.name}, after Undo: [columns, the meme hidden]`);
             await page.context().close();
@@ -2069,76 +3206,151 @@ const TESTS = {
         await page.keyboard.press('ArrowDown');
         await sleep(400);
         await center(page, 'socials');
-        const box = await page.locator('#socials > .panel-head').boundingBox(), x = box.x + box.width / 2, y = box.y + 20;
+        const box = await page.locator('#socials > .panel-head').boundingBox(),
+            x = box.x + box.width / 2,
+            y = box.y + 20;
         await page.mouse.move(x, y);
         await page.mouse.down();
         await page.mouse.move(x + 6, y + 6);
         await page.mouse.move(x + 60, y + 160, { steps: 6 });
-        await page.evaluate(() => [...document.querySelectorAll('[data-board-bar="home"] button')].find((b) => !b.hidden && /Reset/.test(b.textContent)).click());
+        await page.evaluate(() =>
+            [...document.querySelectorAll('[data-board-bar="home"] button')].find((b) => !b.hidden && /Reset/.test(b.textContent)).click(),
+        );
         await sleep(300);
         await page.mouse.up();
         await sleep(900);
-        assert.deepEqual([await Promise.all(['socials', 'promo'].map((id) => cells(page, id))), await page.evaluate(() => localStorage.getItem('board:home'))], [def, null], 'Reset mid-drag: [the default, no save]');
+        assert.deepEqual(
+            [await Promise.all(['socials', 'promo'].map((id) => cells(page, id))), await page.evaluate(() => localStorage.getItem('board:home'))],
+            [def, null],
+            'Reset mid-drag: [the default, no save]',
+        );
         return all.concat(errors);
     },
-    async "Home: a block made taller holds what it holds in its middle (none of it out of reach when it's too tall), the Spotify player fills its block and stops at its own height, and a block narrowed keeps its sites and pills inside it"(browser) {
+    async "Home: a block made taller holds what it holds in its middle (none of it out of reach when it's too tall), the Spotify player fills its block and stops at its own height, and a block narrowed keeps its sites and pills inside it"(
+        browser,
+    ) {
         const all = [];
         const { page, errors } = await open(browser, WIDE, { path: '/' });
         all.push(...errors);
-        const corner = async (page, id, key, n, wait = 400) => { await page.focus(`#${id} > .panel-edge[data-dir="se"]`); for (let i = 0; i < n; i++) await page.keyboard.press(key); await sleep(wait); };
+        const corner = async (page, id, key, n, wait = 400) => {
+            await page.focus(`#${id} > .panel-edge[data-dir="se"]`);
+            for (let i = 0; i < n; i++) await page.keyboard.press(key);
+            await sleep(wait);
+        };
         // Slack, six rows taller: its address as far from the block's top as from its bottom
         await corner(page, 'az-slack', 'ArrowDown', 6);
-        const gaps = await page.evaluate(() => { const b = document.querySelector('#az-slack > .panel-body').getBoundingClientRect(), r = document.querySelector('#az-slack .work-email').getBoundingClientRect(); return [r.top - b.top, b.bottom - r.bottom].map(Math.round); });
+        const gaps = await page.evaluate(() => {
+            const b = document.querySelector('#az-slack > .panel-body').getBoundingClientRect(),
+                r = document.querySelector('#az-slack .work-email').getBoundingClientRect();
+            return [r.top - b.top, b.bottom - r.bottom].map(Math.round);
+        });
         assert.ok(gaps[0] > 40 && Math.abs(gaps[0] - gaps[1]) <= 1, `Slack's room above and below: ${gaps}`);
         // Too tall for its block (forced here: the engine never makes a block's body shorter than what it holds), what it holds starts at
         // the body's top, where it can be scrolled to, not centered past it
-        const over = await page.evaluate(() => { const b = document.querySelector('#az-tools > .panel-body'); Object.assign(b.style, { flex: 'none', height: '120px', transition: 'none' }); // (the height would ease in)
-            const top = b.firstElementChild.getBoundingClientRect().top - b.getBoundingClientRect().top; b.removeAttribute('style'); return Math.round(top); });
+        const over = await page.evaluate(() => {
+            const b = document.querySelector('#az-tools > .panel-body');
+            Object.assign(b.style, { flex: 'none', height: '120px', transition: 'none' }); // (the height would ease in)
+            const top = b.firstElementChild.getBoundingClientRect().top - b.getBoundingClientRect().top;
+            b.removeAttribute('style');
+            return Math.round(top);
+        });
         assert.ok(over >= 0, `too tall for its block, the tools' first note sits ${over}px from the body's top`);
         // The player, made taller, then as short as it goes: it covers the block's body each time, and the block stops at the player's 500px
-        const player = () => page.evaluate(() => { const b = document.querySelector('#lg-spotify > .panel-body').getBoundingClientRect(), f = document.querySelector('#lg-spotify iframe').getBoundingClientRect(); return [b.top, b.height, f.top, f.height].map(Math.round); });
+        const player = () =>
+            page.evaluate(() => {
+                const b = document.querySelector('#lg-spotify > .panel-body').getBoundingClientRect(),
+                    f = document.querySelector('#lg-spotify iframe').getBoundingClientRect();
+                return [b.top, b.height, f.top, f.height].map(Math.round);
+            });
         await corner(page, 'lg-spotify', 'ArrowDown', 8);
         const tall = await player();
         await corner(page, 'lg-spotify', 'ArrowUp', 20);
         const short = await player();
-        assert.deepEqual([tall[1] > 600, tall[2] === tall[0] && tall[3] === tall[1], short[1] >= 500 && short[1] < 520, short[2] === short[0] && short[3] === short[1]], [true, true, true, true],
-            `taller ${tall}, shortest ${short} (body top and height, player top and height)`);
+        assert.deepEqual(
+            [tall[1] > 600, tall[2] === tall[0] && tall[3] === tall[1], short[1] >= 500 && short[1] < 520, short[2] === short[0] && short[3] === short[1]],
+            [true, true, true, true],
+            `taller ${tall}, shortest ${short} (body top and height, player top and height)`,
+        );
         await page.context().close();
         // In every tier: at its default height what each block holds sits within half a row of its top (the room its rows round up to).
         // Narrowed by its own width, not its box's: nothing a block holds past its sides, no site or pill over another, the sites at every
         // column on the way down; at 901px a box keeps 24 columns, where a sixth of it would be narrower than a pill
-        const fits = (page, id) => page.evaluate((id) => {
-            const b = document.querySelector(`#${id} > .panel-body`), box = b.getBoundingClientRect();
-            const past = [...b.querySelectorAll('*')].filter((n) => { const r = n.getBoundingClientRect(); return r.width && (r.left < box.left - 1 || r.right > box.right + 1); }).map((n) => n.className || n.tagName);
-            const over = ['.site-card', '.pillBtn'].flatMap((q) => { const rs = [...b.querySelectorAll(q)].map((n) => n.getBoundingClientRect());
-                return rs.flatMap((a, i) => rs.slice(i + 1).filter((c) => a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1)); }).length;
-            return { width: Math.round(box.width), past, over, sideways: b.scrollWidth - b.clientWidth };
-        }, id);
-        for (const opts of [{ viewport: { width: 1440, height: 900 } }, { viewport: { width: 901, height: 900 } }, { ...PHONE, viewport: { width: 390, height: 900 } }]) {
+        const fits = (page, id) =>
+            page.evaluate((id) => {
+                const b = document.querySelector(`#${id} > .panel-body`),
+                    box = b.getBoundingClientRect();
+                const past = [...b.querySelectorAll('*')]
+                    .filter((n) => {
+                        const r = n.getBoundingClientRect();
+                        return r.width && (r.left < box.left - 1 || r.right > box.right + 1);
+                    })
+                    .map((n) => n.className || n.tagName);
+                const over = ['.site-card', '.pillBtn'].flatMap((q) => {
+                    const rs = [...b.querySelectorAll(q)].map((n) => n.getBoundingClientRect());
+                    return rs.flatMap((a, i) =>
+                        rs.slice(i + 1).filter((c) => a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1),
+                    );
+                }).length;
+                return { width: Math.round(box.width), past, over, sideways: b.scrollWidth - b.clientWidth };
+            }, id);
+        for (const opts of [
+            { viewport: { width: 1440, height: 900 } },
+            { viewport: { width: 901, height: 900 } },
+            { ...PHONE, viewport: { width: 390, height: 900 } },
+        ]) {
             const width = opts.viewport.width;
             const { page, errors } = await open(browser, opts, { path: '/' });
             all.push(...errors);
-            const low = await page.evaluate(() => [...document.querySelectorAll('.panel .board > .panel > .panel-body')].flatMap((b) => {
-                const k = [...b.children].find((c) => c.checkVisibility() && getComputedStyle(c).position !== 'absolute');
-                const d = k.getBoundingClientRect().top - parseFloat(getComputedStyle(k).marginTop) - b.getBoundingClientRect().top - parseFloat(getComputedStyle(b).paddingTop);
-                return d > parseFloat(getComputedStyle(b.closest('.board')).gridAutoRows) / 2 + 0.5 ? [`${b.parentElement.id} ${Math.round(d)}px down`] : [];
-            }));
+            const low = await page.evaluate(() =>
+                [...document.querySelectorAll('.panel .board > .panel > .panel-body')].flatMap((b) => {
+                    const k = [...b.children].find((c) => c.checkVisibility() && getComputedStyle(c).position !== 'absolute');
+                    const d =
+                        k.getBoundingClientRect().top -
+                        parseFloat(getComputedStyle(k).marginTop) -
+                        b.getBoundingClientRect().top -
+                        parseFloat(getComputedStyle(b).paddingTop);
+                    return d > parseFloat(getComputedStyle(b.closest('.board')).gridAutoRows) / 2 + 0.5
+                        ? [`${b.parentElement.id} ${Math.round(d)}px down`]
+                        : [];
+                }),
+            );
             assert.deepEqual(low, [], `${width}px: what a block holds further than half a row from its top at its default height`);
             for (let step = 0, last; step < 24; step++) {
                 const got = await fits(page, 'lg-sites');
-                assert.deepEqual([got.past, got.over, got.sideways <= 1], [[], 0, true], `the sites at ${width}px, ${got.width}px wide: ${JSON.stringify(got)}`);
+                assert.deepEqual(
+                    [got.past, got.over, got.sideways <= 1],
+                    [[], 0, true],
+                    `the sites at ${width}px, ${got.width}px wide: ${JSON.stringify(got)}`,
+                );
                 if (got.width === last) break;
                 last = got.width;
                 await corner(page, 'lg-sites', 'ArrowLeft', 1, 0);
                 await frames(page);
             }
             // At its narrowest a short name stays whole (a smaller label in a block under 16rem); on a phone's narrowest block it may break
-            if (width > 640) assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#lg-sites .site-card span')].filter((s) => ['dos.zone', 'neal.fun'].includes(s.textContent.trim()))
-                .filter((s) => { const r = document.createRange(); r.selectNodeContents(s); return new Set([...r.getClientRects()].map((l) => Math.round(l.top))).size > 1; }).map((s) => s.textContent.trim())), [], `${width}px: short names broken at the sites' narrowest`);
+            if (width > 640)
+                assert.deepEqual(
+                    await page.evaluate(() =>
+                        [...document.querySelectorAll('#lg-sites .site-card span')]
+                            .filter((s) => ['dos.zone', 'neal.fun'].includes(s.textContent.trim()))
+                            .filter((s) => {
+                                const r = document.createRange();
+                                r.selectNodeContents(s);
+                                return new Set([...r.getClientRects()].map((l) => Math.round(l.top))).size > 1;
+                            })
+                            .map((s) => s.textContent.trim()),
+                    ),
+                    [],
+                    `${width}px: short names broken at the sites' narrowest`,
+                );
             for (const id of ['lg-links', 'az-tools', 'fin-intro']) {
                 await corner(page, id, 'ArrowLeft', 24);
                 const got = await fits(page, id);
-                assert.deepEqual([got.past, got.over, got.sideways <= 1], [[], 0, true], `${id} at ${width}px, squeezed to ${got.width}px: ${JSON.stringify(got)}`);
+                assert.deepEqual(
+                    [got.past, got.over, got.sideways <= 1],
+                    [[], 0, true],
+                    `${id} at ${width}px, squeezed to ${got.width}px: ${JSON.stringify(got)}`,
+                );
             }
             await page.context().close();
         }
@@ -2148,14 +3360,28 @@ const TESTS = {
         const all = [];
         // Every slot shows a picture three times as tall as it's wide
         const tall = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="300"><rect width="100" height="300" fill="oklch(0.6 0.2 300)"/></svg>';
-        const route = [(url) => /meme-list\.json$|tall\.svg$/.test(url.pathname), (r) => (r.request().url().endsWith('.json')
-            ? r.fulfill({ contentType: 'application/json', body: JSON.stringify(['/assets/memes/tall.svg']) }) : r.fulfill({ contentType: 'image/svg+xml', body: tall }))];
-        const look = (page, id) => page.evaluate((id) => { const p = document.getElementById(id), c = getComputedStyle(p), slot = p.querySelector('.random-meme-fixed');
-            return [c.borderTopWidth, c.paddingTop, getComputedStyle(slot, '::before').content, getComputedStyle(slot.querySelector('img')).objectFit]; }, id);
+        const route = [
+            (url) => /meme-list\.json$|tall\.svg$/.test(url.pathname),
+            (r) =>
+                r.request().url().endsWith('.json')
+                    ? r.fulfill({ contentType: 'application/json', body: JSON.stringify(['/assets/memes/tall.svg']) })
+                    : r.fulfill({ contentType: 'image/svg+xml', body: tall }),
+        ];
+        const look = (page, id) =>
+            page.evaluate((id) => {
+                const p = document.getElementById(id),
+                    c = getComputedStyle(p),
+                    slot = p.querySelector('.random-meme-fixed');
+                return [c.borderTopWidth, c.paddingTop, getComputedStyle(slot, '::before').content, getComputedStyle(slot.querySelector('img')).objectFit];
+            }, id);
         const frost = (page, id) => page.evaluate((id) => getComputedStyle(document.getElementById(id)).backdropFilter, id);
         // Framed and unlabeled on the clear boards (the Lounge, a box on home), Nexus's glass board keeping its slot's label; the picture
         // stretched to its frame on each (Doshus, 2026-10-17)
-        for (const [path, id, want] of [['/thelounge.html', 'meme-1', ['2px', '8px', 'none', 'fill']], ['/', 'lg-meme', ['2px', '8px', 'none', 'fill']], ['/nexus.html', 'meme-1', ['1px', '0px', '"MEDIA / NODE"', 'fill']]]) {
+        for (const [path, id, want] of [
+            ['/thelounge.html', 'meme-1', ['2px', '8px', 'none', 'fill']],
+            ['/', 'lg-meme', ['2px', '8px', 'none', 'fill']],
+            ['/nexus.html', 'meme-1', ['1px', '0px', '"MEDIA / NODE"', 'fill']],
+        ]) {
             const { page, errors } = await open(browser, WIDE, { path, route });
             all.push(...errors);
             await center(page, id); // its picture loads lazily
@@ -2167,9 +3393,12 @@ const TESTS = {
                 await page.evaluate(() => document.querySelector('.board').classList.add('is-lean'));
                 assert.deepEqual([rest, await frost(page, id)], ['blur(10px)', 'none'], `${path} #${id}: frosted at rest, then lean`);
             }
-            if (id !== 'lg-meme') { await page.context().close(); continue; }
+            if (id !== 'lg-meme') {
+                await page.context().close();
+                continue;
+            }
             // Not frosted again inside a box that already frosts what's behind it
-            assert.equal(await frost(page, id), 'none', 'the home meme block\'s own frost');
+            assert.equal(await frost(page, id), 'none', "the home meme block's own frost");
             // Narrowed to a quarter of its box, then fitted: its picture's shape, inside the frame, to within the row it rounds to
             await page.focus('#lg-meme > .panel-edge[data-dir="se"]');
             for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowLeft');
@@ -2177,7 +3406,10 @@ const TESTS = {
             await page.dblclick('#lg-meme > .panel-edge[data-dir="se"]');
             await sleep(600);
             const slot = await page.locator('#lg-meme > .random-meme-fixed').boundingBox();
-            assert.ok(Math.abs(slot.height - slot.width * 3) <= 9, `fitted: the slot ${Math.round(slot.width)}x${Math.round(slot.height)}, its picture ${Math.round(slot.width)}x${Math.round(slot.width * 3)}`);
+            assert.ok(
+                Math.abs(slot.height - slot.width * 3) <= 9,
+                `fitted: the slot ${Math.round(slot.width)}x${Math.round(slot.height)}, its picture ${Math.round(slot.width)}x${Math.round(slot.width * 3)}`,
+            );
             await page.context().close();
         }
         return all;
@@ -2186,45 +3418,86 @@ const TESTS = {
         const all = [];
         // Every control a block holds answers a press anywhere on it: no block's strip or dots are over it,
         // and on a touch screen, at rest, nothing of the board's (a pointer sees a ✕ or corner as it reaches the block)
-        const covered = (page, touch) => page.evaluate(async (touch) => {
-            const out = [];
-            for (const n of document.querySelectorAll('.panel .board > .panel > :is(.panel-body, .random-meme-fixed) :is(a, button, input, label, #slackText)')) {
-                n.scrollIntoView({ block: 'center' });
-                await new Promise(requestAnimationFrame);
-                const r = n.getBoundingClientRect();
-                if (!r.width || !r.height) continue;
-                for (const [fx, fy] of [[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]]) {
-                    const hit = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy);
-                    const chrome = hit && !n.contains(hit) && (hit.matches('.panel-grab') ? hit : hit.closest(touch ? '.panel-dots, .panel-tools, .panel-edge' : '.panel-dots'));
-                    if (chrome) { out.push(`${n.closest('.panel').id} "${n.textContent.trim().slice(0, 16)}" under its ${chrome.className.split(' ')[0]}`); break; }
+        const covered = (page, touch) =>
+            page.evaluate(async (touch) => {
+                const out = [];
+                for (const n of document.querySelectorAll(
+                    '.panel .board > .panel > :is(.panel-body, .random-meme-fixed) :is(a, button, input, label, #slackText)',
+                )) {
+                    n.scrollIntoView({ block: 'center' });
+                    await new Promise(requestAnimationFrame);
+                    const r = n.getBoundingClientRect();
+                    if (!r.width || !r.height) continue;
+                    for (const [fx, fy] of [
+                        [0.5, 0.5],
+                        [0.1, 0.15],
+                        [0.9, 0.15],
+                        [0.1, 0.85],
+                        [0.9, 0.85],
+                    ]) {
+                        const hit = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy);
+                        const chrome =
+                            hit &&
+                            !n.contains(hit) &&
+                            (hit.matches('.panel-grab') ? hit : hit.closest(touch ? '.panel-dots, .panel-tools, .panel-edge' : '.panel-dots'));
+                        if (chrome) {
+                            out.push(`${n.closest('.panel').id} "${n.textContent.trim().slice(0, 16)}" under its ${chrome.className.split(' ')[0]}`);
+                            break;
+                        }
+                    }
                 }
-            }
-            return out;
-        }, touch);
+                return out;
+            }, touch);
         // A block's thin resize edges tile the gutter beside it: none overlaps a control it holds (they'd take its last
         // 5px), and a pointer can reach every one (a neighbour's mustn't cover it)
-        const edged = (page) => page.evaluate(async () => {
-            const out = [];
-            for (const p of document.querySelectorAll('.panel .board > .panel')) {
-                const edges = [...p.querySelectorAll(':scope > .panel-edge:not([data-dir="se"])')].filter((e) => e.checkVisibility());
-                const body = p.querySelector(':scope > :is(.panel-body, .random-meme-fixed)').getBoundingClientRect(); // what scrolls past it is clipped (the card carousel)
-                for (const n of p.querySelectorAll(':scope > :is(.panel-body, .random-meme-fixed) :is(a, button, input, label, #slackText)')) {
-                    const c = n.getBoundingClientRect(), r = { left: Math.max(c.left, body.left), right: Math.min(c.right, body.right), top: Math.max(c.top, body.top), bottom: Math.min(c.bottom, body.bottom) };
-                    for (const e of edges) { const b = e.getBoundingClientRect(); if (c.width && Math.min(r.right, b.right) - Math.max(r.left, b.left) > 0 && Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top) > 0) out.push(`${p.id} "${n.textContent.trim().slice(0, 16)}" under its ${e.dataset.dir} edge`); }
+        const edged = (page) =>
+            page.evaluate(async () => {
+                const out = [];
+                for (const p of document.querySelectorAll('.panel .board > .panel')) {
+                    const edges = [...p.querySelectorAll(':scope > .panel-edge:not([data-dir="se"])')].filter((e) => e.checkVisibility());
+                    const body = p.querySelector(':scope > :is(.panel-body, .random-meme-fixed)').getBoundingClientRect(); // what scrolls past it is clipped (the card carousel)
+                    for (const n of p.querySelectorAll(':scope > :is(.panel-body, .random-meme-fixed) :is(a, button, input, label, #slackText)')) {
+                        const c = n.getBoundingClientRect(),
+                            r = {
+                                left: Math.max(c.left, body.left),
+                                right: Math.min(c.right, body.right),
+                                top: Math.max(c.top, body.top),
+                                bottom: Math.min(c.bottom, body.bottom),
+                            };
+                        for (const e of edges) {
+                            const b = e.getBoundingClientRect();
+                            if (
+                                c.width &&
+                                Math.min(r.right, b.right) - Math.max(r.left, b.left) > 0 &&
+                                Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top) > 0
+                            )
+                                out.push(`${p.id} "${n.textContent.trim().slice(0, 16)}" under its ${e.dataset.dir} edge`);
+                        }
+                    }
+                    for (const e of edges) {
+                        e.scrollIntoView({ block: 'center', inline: 'nearest' });
+                        await new Promise(requestAnimationFrame);
+                        const b = e.getBoundingClientRect();
+                        if (
+                            ![0.25, 0.5, 0.75].some((fx) =>
+                                [0.25, 0.5, 0.75].some((fy) => document.elementFromPoint(b.left + b.width * fx, b.top + b.height * fy) === e),
+                            )
+                        )
+                            out.push(`${p.id}'s ${e.dataset.dir} edge out of reach`);
+                    }
                 }
-                for (const e of edges) {
-                    e.scrollIntoView({ block: 'center', inline: 'nearest' });
-                    await new Promise(requestAnimationFrame);
-                    const b = e.getBoundingClientRect();
-                    if (![0.25, 0.5, 0.75].some((fx) => [0.25, 0.5, 0.75].some((fy) => document.elementFromPoint(b.left + b.width * fx, b.top + b.height * fy) === e))) out.push(`${p.id}'s ${e.dataset.dir} edge out of reach`);
-                }
-            }
-            return out;
-        });
-        for (const [opts, touch] of [[WIDE, false], [{ viewport: { width: 900, height: 800 } }, false], [{ viewport: { width: 768, height: 800 } }, false], [FOLD, true], [PHONE, true]]) {
+                return out;
+            });
+        for (const [opts, touch] of [
+            [WIDE, false],
+            [{ viewport: { width: 900, height: 800 } }, false],
+            [{ viewport: { width: 768, height: 800 } }, false],
+            [FOLD, true],
+            [PHONE, true],
+        ]) {
             const { page, errors } = await open(browser, opts, { path: '/' });
             all.push(...errors);
-            assert.deepEqual([...await covered(page, touch), ...touch ? [] : await edged(page)], [], `${opts.viewport.width}px`);
+            assert.deepEqual([...(await covered(page, touch)), ...(touch ? [] : await edged(page))], [], `${opts.viewport.width}px`);
             await page.context().close();
         }
         // A pointer: a click on the Slack line (a plain span, clickable) and on a link at the top of their blocks lands on them;
@@ -2232,7 +3505,17 @@ const TESTS = {
         {
             const { page, errors } = await open(browser, WIDE, { path: '/' });
             all.push(...errors);
-            await page.evaluate(() => { window.__clicked = []; addEventListener('click', (e) => { window.__clicked.push(e.target.closest('#slackText') ? 'slack' : e.target.closest('a') ? 'link' : e.target.className); e.preventDefault(); }, true); });
+            await page.evaluate(() => {
+                window.__clicked = [];
+                addEventListener(
+                    'click',
+                    (e) => {
+                        window.__clicked.push(e.target.closest('#slackText') ? 'slack' : e.target.closest('a') ? 'link' : e.target.className);
+                        e.preventDefault();
+                    },
+                    true,
+                );
+            });
             for (const q of ['#slackText', '#lg-links a']) {
                 await page.evaluate((q) => document.querySelector(q).scrollIntoView({ block: 'center' }), q);
                 await sleep(150);
@@ -2240,11 +3523,14 @@ const TESTS = {
                 await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
                 await sleep(100);
             }
-            assert.deepEqual(await page.evaluate(() => window.__clicked), ['slack', 'link'], 'clicks on a block\'s content');
+            assert.deepEqual(await page.evaluate(() => window.__clicked), ['slack', 'link'], "clicks on a block's content");
             await center(page, 'amazonian');
             const intro = await cells(page, 'az-intro');
             await drag(page, '#az-intro p', 0, 120);
-            assert.ok((await cells(page, 'az-intro'))[1] > intro[1], `the Amazonian intro dragged down by its text: ${intro} -> ${await cells(page, 'az-intro')}`);
+            assert.ok(
+                (await cells(page, 'az-intro'))[1] > intro[1],
+                `the Amazonian intro dragged down by its text: ${intro} -> ${await cells(page, 'az-intro')}`,
+            );
             const tools = await cells(page, 'az-tools');
             const t = await page.locator('#az-tools .tool-description').nth(2).boundingBox();
             await page.mouse.move(t.x + 10, t.y + t.height / 2);
@@ -2252,7 +3538,11 @@ const TESTS = {
             await page.mouse.move(t.x + 200, t.y + t.height / 2, { steps: 8 });
             await page.mouse.up();
             await sleep(200);
-            assert.deepEqual([await cells(page, 'az-tools'), (await page.evaluate(() => getSelection().toString())).length > 5], [tools, true], 'a drag on the tool notes below the band selects their text');
+            assert.deepEqual(
+                [await cells(page, 'az-tools'), (await page.evaluate(() => getSelection().toString())).length > 5],
+                [tools, true],
+                'a drag on the tool notes below the band selects their text',
+            );
             await page.context().close();
         }
         // A finger: held on a block it lifts (selecting nothing meanwhile); let go, the block is picked, its ✕ shown
@@ -2262,23 +3552,47 @@ const TESTS = {
             all.push(...errors);
             const cdp = await ctx.newCDPSession(page);
             const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
-            const close = (id) => page.evaluate((id) => {
-                const p = document.getElementById(id), c = p.querySelector(':scope > .panel-grab .panel-close'), r = c.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-                return { picked: p.classList.contains('is-picked'), shown: getComputedStyle(c.parentElement).opacity, live: !!hit?.closest('.panel-close') && p.contains(hit), at: { x: r.left + r.width / 2, y: r.top + r.height / 2 } };
-            }, id);
+            const close = (id) =>
+                page.evaluate((id) => {
+                    const p = document.getElementById(id),
+                        c = p.querySelector(':scope > .panel-grab .panel-close'),
+                        r = c.getBoundingClientRect(),
+                        hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+                    return {
+                        picked: p.classList.contains('is-picked'),
+                        shown: getComputedStyle(c.parentElement).opacity,
+                        live: !!hit?.closest('.panel-close') && p.contains(hit),
+                        at: { x: r.left + r.width / 2, y: r.top + r.height / 2 },
+                    };
+                }, id);
             // A finger-sized touch (Chromium moves one onto whatever answers a press nearby); a link it ends on doesn't navigate
-            const hold = async (at, mid) => { await touch('touchStart', [{ ...at, radiusX: 12, radiusY: 12 }]); await sleep(200); const during = await mid?.(); await sleep(500); await touch('touchEnd', []); await sleep(300); return during; };
+            const hold = async (at, mid) => {
+                await touch('touchStart', [{ ...at, radiusX: 12, radiusY: 12 }]);
+                await sleep(200);
+                const during = await mid?.();
+                await sleep(500);
+                await touch('touchEnd', []);
+                await sleep(300);
+                return during;
+            };
             await page.evaluate(() => addEventListener('click', (e) => e.target.closest('a') && e.preventDefault(), true));
             await center(page, 'lg-links');
             const rest = await close('lg-links');
-            const dots = await page.evaluate(() => { const r = document.querySelector('#lg-links > .panel-dots').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+            const dots = await page.evaluate(() => {
+                const r = document.querySelector('#lg-links > .panel-dots').getBoundingClientRect();
+                return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+            });
             const selecting = await hold(dots, () => page.evaluate(() => getComputedStyle(document.getElementById('lg-links')).userSelect));
             const picked = await close('lg-links');
             await touch('touchStart', [picked.at]);
             await touch('touchEnd', []);
             await sleep(400);
             const hidden = await page.evaluate(() => !document.getElementById('lg-links').checkVisibility());
-            assert.deepEqual([rest.picked, rest.shown, rest.live, selecting, picked.picked, picked.shown, picked.live, hidden], [false, '0', false, 'none', true, '1', true, true], 'the Lounge links at rest, held, picked, then their ✕ tapped');
+            assert.deepEqual(
+                [rest.picked, rest.shown, rest.live, selecting, picked.picked, picked.shown, picked.live, hidden],
+                [false, '0', false, 'none', true, '1', true, true],
+                'the Lounge links at rest, held, picked, then their ✕ tapped',
+            );
             // The Slack line, held by its icon and let go, then a press on the page's hero
             await center(page, 'az-slack');
             const icon = await page.locator('#az-slack .slack-icon').boundingBox();
@@ -2306,7 +3620,8 @@ const TESTS = {
             await center(page, 'lounge');
             const before = await cells(page, 'lg-intro');
             const t = await page.locator('#lg-intro p').boundingBox();
-            let x = t.x + 40, y = t.y + t.height / 2;
+            let x = t.x + 40,
+                y = t.y + t.height / 2;
             await page.mouse.move(x, y);
             await page.mouse.down();
             await page.mouse.move(x, y - 100); // one event, out of the block
@@ -2319,7 +3634,10 @@ const TESTS = {
             // (pressed mid-screen: near its top or bottom a carried block scrolls the page, and moves with it)
             const cdp = await page.context().newCDPSession(page);
             await center(page, 'lg-intro');
-            ({ x, y } = await page.locator('#lg-intro p').boundingBox().then((t) => ({ x: t.x + 40, y: t.y + t.height / 2 })));
+            ({ x, y } = await page
+                .locator('#lg-intro p')
+                .boundingBox()
+                .then((t) => ({ x: t.x + 40, y: t.y + t.height / 2 })));
             await page.mouse.move(x, y);
             await page.mouse.down();
             await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + 60, y: y + 40, buttons: 0 });
@@ -2337,13 +3655,20 @@ const TESTS = {
             const told = await page.evaluate(() => document.getElementById('lg-intro').style.translate);
             await page.keyboard.press('Escape');
             await page.mouse.up();
-            assert.deepEqual([unseen, told], [false, carried], `a press whose release went unseen, and a carried block when the page is told of a change: ${JSON.stringify([unseen, told, carried])}`);
+            assert.deepEqual(
+                [unseen, told],
+                [false, carried],
+                `a press whose release went unseen, and a carried block when the page is told of a change: ${JSON.stringify([unseen, told, carried])}`,
+            );
             // Spotify's dots sit on its frame, its one pointer handle: a quick first move onto the frame still lifts it
             await center(page, 'lg-spotify');
             const d = await page.locator('#lg-spotify > .panel-dots').boundingBox();
             await page.mouse.move(d.x + d.width / 2, d.y + 6);
             await page.mouse.down();
-            for (const dy of [25, 60]) { await page.mouse.move(d.x + d.width / 2, d.y + 6 + dy); await sleep(16); }
+            for (const dy of [25, 60]) {
+                await page.mouse.move(d.x + d.width / 2, d.y + 6 + dy);
+                await sleep(16);
+            }
             await sleep(150);
             const lifted = await page.evaluate(() => document.querySelector('#lounge .board').classList.contains('is-arranging'));
             await page.keyboard.press('Escape');
@@ -2358,8 +3683,19 @@ const TESTS = {
             all.push(...errors);
             const cdp = await ctx.newCDPSession(page);
             const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
-            await page.evaluate(() => { window.__hit = []; for (const q of ['#lg-links a', '#slackText']) document.querySelector(q).addEventListener('click', (e) => { e.preventDefault(); window.__hit.push(q); }); });
-            const at = (q) => page.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, radiusX: 12, radiusY: 12 }; }, q);
+            await page.evaluate(() => {
+                window.__hit = [];
+                for (const q of ['#lg-links a', '#slackText'])
+                    document.querySelector(q).addEventListener('click', (e) => {
+                        e.preventDefault();
+                        window.__hit.push(q);
+                    });
+            });
+            const at = (q) =>
+                page.evaluate((q) => {
+                    const r = document.querySelector(q).getBoundingClientRect();
+                    return { x: r.left + r.width / 2, y: r.top + r.height / 2, radiusX: 12, radiusY: 12 };
+                }, q);
             const held = ['lg-meme', 'lg-sites', 'az-tools', 'fin-intro'];
             for (const [id, q] of [...held.map((id) => [id, `#${id} > .panel-grab .panel-close`]), ['az-slack', '#slackText']]) {
                 await center(page, id);
@@ -2373,7 +3709,10 @@ const TESTS = {
             const d = await at('#lg-intro > .panel-dots');
             await touch('touchStart', [d]);
             await sleep(700);
-            for (const dy of [40, 80, 120]) { await touch('touchMove', [{ ...d, y: d.y + dy }]); await sleep(60); }
+            for (const dy of [40, 80, 120]) {
+                await touch('touchMove', [{ ...d, y: d.y + dy }]);
+                await sleep(60);
+            }
             await touch('touchEnd', []);
             await page.evaluate(() => document.getElementById('lg-links').scrollIntoView({ block: 'center' })); // at once: inside the 400ms a let-go finger's click is waited for
             const pill = await at('#lg-links a');
@@ -2386,7 +3725,12 @@ const TESTS = {
         }
         // A touch laptop (a pointer that hovers, and a finger; a page alone can't emulate both): a tap where a block's unseen ✕ sits reaches what's under it
         {
-            const laptop = inEdit(await chromium.launch({ ...LAUNCH, args: [...LAUNCH.args, '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=2,availablePointerTypes=6'] }));
+            const laptop = inEdit(
+                await chromium.launch({
+                    ...LAUNCH,
+                    args: [...LAUNCH.args, '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=2,availablePointerTypes=6'],
+                }),
+            );
             const { ctx, page, errors } = await open(laptop, { viewport: { width: 1440, height: 900 } }, { path: '/' }); // (hasTouch would report no hover; a CDP touch needs none)
             all.push(...errors);
             const cdp = await ctx.newCDPSession(page);
@@ -2394,32 +3738,54 @@ const TESTS = {
             const hid = [];
             for (const id of ['lg-intro', 'az-intro', 'lg-sites']) {
                 await center(page, id);
-                const c = await page.evaluate((id) => { const r = document.querySelector(`#${id} > .panel-grab .panel-close`).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, radiusX: 12, radiusY: 12 }; }, id);
+                const c = await page.evaluate((id) => {
+                    const r = document.querySelector(`#${id} > .panel-grab .panel-close`).getBoundingClientRect();
+                    return { x: r.left + r.width / 2, y: r.top + r.height / 2, radiusX: 12, radiusY: 12 };
+                }, id);
                 await touch('touchStart', [c]);
                 await touch('touchEnd', []);
                 await sleep(400);
-                if (!await page.evaluate((id) => document.getElementById(id).checkVisibility(), id)) hid.push(id);
+                if (!(await page.evaluate((id) => document.getElementById(id).checkVisibility(), id))) hid.push(id);
             }
-            const hover = await page.evaluate(() => matchMedia('(hover: hover)').matches), fingered = await page.evaluate(() => document.documentElement.hasAttribute('data-touch'));
+            const hover = await page.evaluate(() => matchMedia('(hover: hover)').matches),
+                fingered = await page.evaluate(() => document.documentElement.hasAttribute('data-touch'));
             await page.mouse.move(720, 450); // over the sites, centered last (a frame keeps a mouse's moves from the page)
             await page.mouse.move(740, 460);
             const moused = await page.evaluate(() => document.documentElement.hasAttribute('data-touch'));
             await laptop.close();
-            assert.deepEqual([hover, hid, fingered, moused], [true, [], true, false], `a tap where a block's ✕ sits unseen, and the finger's mode once a mouse moves: ${JSON.stringify([hover, hid, fingered, moused])}`);
+            assert.deepEqual(
+                [hover, hid, fingered, moused],
+                [true, [], true, false],
+                `a tap where a block's ✕ sits unseen, and the finger's mode once a mouse moves: ${JSON.stringify([hover, hid, fingered, moused])}`,
+            );
         }
         return all;
     },
-    async "a box's blocks: a window swept across measures them once it rests, and a box resized into their phone tier holds them while the pointer does"(browser) {
+    async "a box's blocks: a window swept across measures them once it rests, and a box resized into their phone tier holds them while the pointer does"(
+        browser,
+    ) {
         const all = [];
         // Swept within the wide tier, 35 steps: each inner board reads its layout a handful of times, not once a step (1 to 3
         // seen; 6 leaves a slow machine room and is still far under the 35 a read per step would make)
         {
-            const init = () => { window.__reads = {}; const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { window.__reads[k] = (window.__reads[k] ?? 0) + 1; return get.call(this, k); }; };
+            const init = () => {
+                window.__reads = {};
+                const get = Storage.prototype.getItem;
+                Storage.prototype.getItem = function (k) {
+                    window.__reads[k] = (window.__reads[k] ?? 0) + 1;
+                    return get.call(this, k);
+                };
+            };
             const { page, errors } = await open(browser, WIDE, { path: '/', init });
             all.push(...errors);
             await steady(page);
-            await page.evaluate(() => { window.__reads = {}; });
-            for (let w = 1440; w >= 1100; w -= 10) { await page.setViewportSize({ width: w, height: 900 }); await sleep(16); }
+            await page.evaluate(() => {
+                window.__reads = {};
+            });
+            for (let w = 1440; w >= 1100; w -= 10) {
+                await page.setViewportSize({ width: w, height: 900 });
+                await sleep(16);
+            }
             await steady(page);
             const reads = await page.evaluate(() => Object.entries(window.__reads).filter(([k]) => /^board:home-/.test(k)));
             assert.ok(reads.length && reads.every(([, n]) => n <= 6), `inner boards' reads over the sweep: ${JSON.stringify(reads)}`);
@@ -2430,16 +3796,30 @@ const TESTS = {
             const { page, errors } = await open(browser, WIDE, { path: '/' });
             all.push(...errors);
             await center(page, 'lounge');
-            const e = await page.locator('#lounge > .panel-edge[data-dir="e"]').boundingBox(), x = e.x + e.width / 2, y = e.y + e.height / 2;
+            const e = await page.locator('#lounge > .panel-edge[data-dir="e"]').boundingBox(),
+                x = e.x + e.width / 2,
+                y = e.y + e.height / 2;
             await page.mouse.move(x, y);
             await page.mouse.down();
             await page.mouse.move(x - 650, y, { steps: 10 });
             await sleep(1200);
-            const held = await page.evaluate(() => { const box = document.getElementById('lounge'), body = box.querySelector(':scope > .panel-body'), board = body.querySelector('.board');
+            const held = await page.evaluate(() => {
+                const box = document.getElementById('lounge'),
+                    body = box.querySelector(':scope > .panel-body'),
+                    board = body.querySelector('.board');
                 const last = Math.max(...[...board.querySelectorAll(':scope > .panel')].filter((p) => !p.hidden).map((p) => p.getBoundingClientRect().bottom));
-                return { cols: getComputedStyle(board).getPropertyValue('--cols').trim(), inside: Math.round(body.scrollHeight - body.clientHeight), past: Math.round(last - body.getBoundingClientRect().bottom) }; });
+                return {
+                    cols: getComputedStyle(board).getPropertyValue('--cols').trim(),
+                    inside: Math.round(body.scrollHeight - body.clientHeight),
+                    past: Math.round(last - body.getBoundingClientRect().bottom),
+                };
+            });
             await page.mouse.up();
-            assert.deepEqual([held.cols, held.inside <= 1, held.past <= 0], ['6', true, true], `the Lounge box held at its blocks' phone tier: ${JSON.stringify(held)}`);
+            assert.deepEqual(
+                [held.cols, held.inside <= 1, held.past <= 0],
+                ['6', true, true],
+                `the Lounge box held at its blocks' phone tier: ${JSON.stringify(held)}`,
+            );
             await page.context().close();
         }
         return all;
@@ -2448,32 +3828,73 @@ const TESTS = {
         const all = [];
         // Tops of the intro, the Slack line and the tools from the box's content edge, on the page before (its toggle hidden: no work links here)
         const was = { 1440: [0, 42, 105], 901: [0, 42, 105], 390: [0, 85, 147] };
-        for (const opts of [{ viewport: { width: 1440, height: 900 } }, { ...FOLD, viewport: { width: 901, height: 700 } }, { ...PHONE, viewport: { width: 390, height: 700 } }]) {
+        for (const opts of [
+            { viewport: { width: 1440, height: 900 } },
+            { ...FOLD, viewport: { width: 901, height: 700 } },
+            { ...PHONE, viewport: { width: 390, height: 700 } },
+        ]) {
             const { page, errors } = await open(browser, opts, { path: '/' });
             all.push(...errors);
             const w = opts.viewport.width;
             // Each read where it would sit at its block's top: a block holds what it holds in its middle, in the room its rows round up to
-            const got = await page.evaluate(() => { const b = document.querySelector('#amazonian > .panel-body'), top = b.getBoundingClientRect().top + parseFloat(getComputedStyle(b).paddingTop);
-                const lift = (n) => { const body = n.closest('.panel-body'), k = [...body.children].find((c) => c.checkVisibility() && getComputedStyle(c).position !== 'absolute');
-                    return k.getBoundingClientRect().top - parseFloat(getComputedStyle(k).marginTop) - body.getBoundingClientRect().top - parseFloat(getComputedStyle(body).paddingTop); };
-                return { tops: ['#az-intro p', '#az-slack .work-email', '#az-tools .tool-description'].map((q) => { const n = document.querySelector(q); return Math.round(n.getBoundingClientRect().top - top - lift(n)); }), inside: b.scrollHeight - b.clientHeight }; });
-            assert.deepEqual([got.tops.map((t, i) => Math.abs(t - was[w][i]) <= 8), got.inside <= 1], [[true, true, true], true], `${w}px: ${JSON.stringify(got)} (tops were ${was[w]})`);
+            const got = await page.evaluate(() => {
+                const b = document.querySelector('#amazonian > .panel-body'),
+                    top = b.getBoundingClientRect().top + parseFloat(getComputedStyle(b).paddingTop);
+                const lift = (n) => {
+                    const body = n.closest('.panel-body'),
+                        k = [...body.children].find((c) => c.checkVisibility() && getComputedStyle(c).position !== 'absolute');
+                    return (
+                        k.getBoundingClientRect().top -
+                        parseFloat(getComputedStyle(k).marginTop) -
+                        body.getBoundingClientRect().top -
+                        parseFloat(getComputedStyle(body).paddingTop)
+                    );
+                };
+                return {
+                    tops: ['#az-intro p', '#az-slack .work-email', '#az-tools .tool-description'].map((q) => {
+                        const n = document.querySelector(q);
+                        return Math.round(n.getBoundingClientRect().top - top - lift(n));
+                    }),
+                    inside: b.scrollHeight - b.clientHeight,
+                };
+            });
+            assert.deepEqual(
+                [got.tops.map((t, i) => Math.abs(t - was[w][i]) <= 8), got.inside <= 1],
+                [[true, true, true], true],
+                `${w}px: ${JSON.stringify(got)} (tops were ${was[w]})`,
+            );
             await page.context().close();
         }
         return all;
     },
     async "Home: a box can't be made smaller than what it holds, and the card's frame follows its cells as it's resized"(browser) {
         const { page, errors } = await open(browser, { viewport: { width: 1440, height: 900 } }, { path: '/' });
-        const state = (id) => page.evaluate((id) => {
-            const p = document.getElementById(id), r = p.getBoundingClientRect(), g = p.parentElement.querySelector(':scope > .board-ghost'), b = p.querySelector(':scope > .panel-body'), h2 = p.querySelector('.panel-head > h2');
-            const kids = [...b.children].filter((k) => getComputedStyle(k).position !== 'absolute');
-            let broken = false;
-            if (h2) for (const walk = document.createTreeWalker(h2, NodeFilter.SHOW_TEXT); walk.nextNode();) for (const m of walk.currentNode.textContent.matchAll(/\S+/g)) {
-                const t = document.createRange(); t.setStart(walk.currentNode, m.index); t.setEnd(walk.currentNode, m.index + m[0].length);
-                broken ||= new Set([...t.getClientRects()].map((l) => Math.round(l.top))).size > 1;
-            }
-            return { right: Math.round(r.right), ghost: g.hidden ? null : Math.round(g.getBoundingClientRect().right), below: g.hidden ? null : Math.round(g.getBoundingClientRect().bottom - r.bottom), spill: Math.round(Math.max(...kids.map((k) => k.getBoundingClientRect().bottom)) - r.bottom), inside: b.scrollHeight - b.clientHeight, broken };
-        }, id);
+        const state = (id) =>
+            page.evaluate((id) => {
+                const p = document.getElementById(id),
+                    r = p.getBoundingClientRect(),
+                    g = p.parentElement.querySelector(':scope > .board-ghost'),
+                    b = p.querySelector(':scope > .panel-body'),
+                    h2 = p.querySelector('.panel-head > h2');
+                const kids = [...b.children].filter((k) => getComputedStyle(k).position !== 'absolute');
+                let broken = false;
+                if (h2)
+                    for (const walk = document.createTreeWalker(h2, NodeFilter.SHOW_TEXT); walk.nextNode();)
+                        for (const m of walk.currentNode.textContent.matchAll(/\S+/g)) {
+                            const t = document.createRange();
+                            t.setStart(walk.currentNode, m.index);
+                            t.setEnd(walk.currentNode, m.index + m[0].length);
+                            broken ||= new Set([...t.getClientRects()].map((l) => Math.round(l.top))).size > 1;
+                        }
+                return {
+                    right: Math.round(r.right),
+                    ghost: g.hidden ? null : Math.round(g.getBoundingClientRect().right),
+                    below: g.hidden ? null : Math.round(g.getBoundingClientRect().bottom - r.bottom),
+                    spill: Math.round(Math.max(...kids.map((k) => k.getBoundingClientRect().bottom)) - r.bottom),
+                    inside: b.scrollHeight - b.clientHeight,
+                    broken,
+                };
+            }, id);
         const resize = async (id, dir, dx, dy) => {
             await center(page, id);
             const e = await page.locator(`#${id} > .panel-edge[data-dir="${dir}"]`).boundingBox();
@@ -2492,15 +3913,27 @@ const TESTS = {
         // Squeezed from its corner as far as it goes: its title keeps its words, nothing spills or scrolls inside
         for (const id of ['socials', 'promo']) {
             const [during, after] = await resize(id, 'se', -1100, -700);
-            assert.deepEqual([during.broken, during.spill <= 2, after.broken, after.spill <= 0, after.inside <= 1], [false, true, false, true, true], `${id} squeezed: [title broken mid-drag, holding all mid-drag, title broken, held all it holds, nothing scrolls inside] ${JSON.stringify([during, after])}`);
+            assert.deepEqual(
+                [during.broken, during.spill <= 2, after.broken, after.spill <= 0, after.inside <= 1],
+                [false, true, false, true, true],
+                `${id} squeezed: [title broken mid-drag, holding all mid-drag, title broken, held all it holds, nothing scrolls inside] ${JSON.stringify([during, after])}`,
+            );
         }
         // Narrowed from its side, Finance's buttons and chart wrap taller, and it grows as the edge moves,
         // its ghost with it; made wide again it hugs what it holds again, no blank band
         const start = await cells(page, 'finance');
         const [fin, finLanded] = await resize('finance', 'e', -1100, 0);
-        assert.deepEqual([fin.broken, fin.spill <= 2, fin.below >= 0 && fin.below < 40, finLanded.broken, finLanded.inside <= 1], [false, true, true, false, true], `Finance narrowed: [title broken mid-drag, holding all mid-drag, ghost holding it mid-drag, title broken, nothing scrolls inside] ${JSON.stringify([fin, finLanded])}`);
+        assert.deepEqual(
+            [fin.broken, fin.spill <= 2, fin.below >= 0 && fin.below < 40, finLanded.broken, finLanded.inside <= 1],
+            [false, true, true, false, true],
+            `Finance narrowed: [title broken mid-drag, holding all mid-drag, ghost holding it mid-drag, title broken, nothing scrolls inside] ${JSON.stringify([fin, finLanded])}`,
+        );
         const [back] = await resize('finance', 'e', 1100, 0);
-        assert.deepEqual([await cells(page, 'finance'), back.below >= 0 && back.below < 40], [start, true], `Finance made wide again: [its cells, ghost holding it mid-drag] ${JSON.stringify(back)}`);
+        assert.deepEqual(
+            [await cells(page, 'finance'), back.below >= 0 && back.below < 40],
+            [start, true],
+            `Finance made wide again: [its cells, ghost holding it mid-drag] ${JSON.stringify(back)}`,
+        );
         // And by the keyboard, a column a press: each press that wraps what it holds taller grows it to hold it
         await center(page, 'amazonian');
         await page.focus('#amazonian > .panel-edge[data-dir="se"]');
@@ -2508,7 +3941,7 @@ const TESTS = {
         for (let i = 0; i < 24; i++) {
             await page.keyboard.press('ArrowLeft');
             await sleep(250);
-            presses.push({ w: (await cells(page, 'amazonian'))[2], ...await state('amazonian') });
+            presses.push({ w: (await cells(page, 'amazonian'))[2], ...(await state('amazonian')) });
             if (presses.length > 1 && presses.at(-1).w === presses.at(-2).w) break;
         }
         const narrow = presses.at(-1);
@@ -2521,20 +3954,34 @@ const TESTS = {
         for (let i = 0; i < 24; i++) await page.keyboard.press('ArrowUp');
         await sleep(400);
         const amz = await state('amazonian');
-        assert.deepEqual([narrow.broken, presses.filter((s) => s.inside > 1).map((s) => `${s.w} wide: ${s.inside}px`), amz.inside <= 1], [false, [], true], `Amazonian squeezed by keys: [title broken at its narrowest, presses it scrolled inside after, scrolls inside made shortest]`);
+        assert.deepEqual(
+            [narrow.broken, presses.filter((s) => s.inside > 1).map((s) => `${s.w} wide: ${s.inside}px`), amz.inside <= 1],
+            [false, [], true],
+            `Amazonian squeezed by keys: [title broken at its narrowest, presses it scrolled inside after, scrolls inside made shortest]`,
+        );
         return errors;
     },
     async "a panel marked data-tall on a board that isn't is as tall as what it holds, and a visitor can stretch it there past the screen"(browser) {
         const all = [];
-        const devcore = (page) => page.evaluate(() => { const p = document.getElementById('dev-core'), b = p.querySelector('.panel-body');
-            return { h: +p.style.getPropertyValue('--h'), past: p.offsetHeight > innerHeight, over: b.scrollHeight - b.clientHeight }; });
+        const devcore = (page) =>
+            page.evaluate(() => {
+                const p = document.getElementById('dev-core'),
+                    b = p.querySelector('.panel-body');
+                return { h: +p.style.getPropertyValue('--h'), past: p.offsetHeight > innerHeight, over: b.scrollHeight - b.clientHeight };
+            });
         // Nexus's Dev Core holds more than these screens: it shows whole, where the board's other panels stop at a screen
         for (const opts of [{ viewport: { width: 1440, height: 900 } }, { ...FOLD, viewport: { width: 901, height: 700 } }, PHONE]) {
             const { page, errors } = await open(browser, opts);
             all.push(...errors);
             const d = await devcore(page);
-            assert.deepEqual([d.past, d.over <= 1], [true, true], `${opts.viewport.width}px: Dev Core ${d.past ? '' : 'no taller than the screen, '}scrolls ${d.over}px inside`);
-            const capped = await page.evaluate(() => [...document.querySelectorAll('.board > .panel:not(#dev-core)')].filter((p) => p.offsetHeight > innerHeight + 1).map((p) => p.id));
+            assert.deepEqual(
+                [d.past, d.over <= 1],
+                [true, true],
+                `${opts.viewport.width}px: Dev Core ${d.past ? '' : 'no taller than the screen, '}scrolls ${d.over}px inside`,
+            );
+            const capped = await page.evaluate(() =>
+                [...document.querySelectorAll('.board > .panel:not(#dev-core)')].filter((p) => p.offsetHeight > innerHeight + 1).map((p) => p.id),
+            );
             assert.deepEqual(capped, [], `${opts.viewport.width}px: panels taller than the screen`);
             await page.context().close();
         }
@@ -2551,12 +3998,16 @@ const TESTS = {
         assert.deepEqual([d.h, d.past, d.over <= 1], [whole, true, true], `stretched to ${d.h} rows (whole: ${whole}), scrolling ${d.over}px`);
         return all;
     },
-    async "on a tall board a panel is as tall as what it holds, past one screen, so nothing scrolls inside it"(browser) {
+    async 'on a tall board a panel is as tall as what it holds, past one screen, so nothing scrolls inside it'(browser) {
         const all = [];
         for (const opts of [PHONE, { ...FOLD, viewport: { width: 901, height: 700 } }]) {
             const { page, errors } = await open(browser, opts, { path: '/thelounge.html' });
             all.push(...errors);
-            const picks = await page.evaluate(() => { const p = document.getElementById('picks'), b = p.querySelector('.panel-body'); return { tall: p.offsetHeight > innerHeight, over: b.scrollHeight - b.clientHeight }; });
+            const picks = await page.evaluate(() => {
+                const p = document.getElementById('picks'),
+                    b = p.querySelector('.panel-body');
+                return { tall: p.offsetHeight > innerHeight, over: b.scrollHeight - b.clientHeight };
+            });
             assert.ok(picks.tall, `${opts.viewport.width}px: Picks is no taller than the screen`);
             assert.ok(picks.over <= 1, `${opts.viewport.width}px: Picks scrolls ${picks.over}px inside`);
             // Hidden, then the page reloaded, then brought back: still as tall as what it holds
@@ -2565,7 +4016,10 @@ const TESTS = {
             await sleep(600);
             await page.evaluate(() => [...document.querySelectorAll('.board-menu button')].find((b) => b.textContent.includes('Picks')).click());
             await sleep(300);
-            const back = await page.evaluate(() => { const b = document.querySelector('#picks .panel-body'); return b.scrollHeight - b.clientHeight; });
+            const back = await page.evaluate(() => {
+                const b = document.querySelector('#picks .panel-body');
+                return b.scrollHeight - b.clientHeight;
+            });
             assert.ok(back <= 1, `${opts.viewport.width}px: brought back after a reload, Picks scrolls ${back}px inside`);
             await page.context().close();
         }
@@ -2575,12 +4029,20 @@ const TESTS = {
         const { page, errors } = await open(browser, WIDE, { path: '/thelounge.html', motion: 'no-preference' });
         await center(page, 'sandspiel');
         // Both presses and both readings in the page, so a busy machine can't stretch the gap between them
-        const [before, after] = await page.evaluate(() => new Promise((done) => {
-            const corner = document.querySelector('#sandspiel .panel-edge[data-dir="se"]'), width = () => document.getElementById('sandspiel').getBoundingClientRect().width;
-            const press = () => corner.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
-            press();
-            setTimeout(() => { const a = width(); press(); done([a, width()]); }, 100);
-        }));
+        const [before, after] = await page.evaluate(
+            () =>
+                new Promise((done) => {
+                    const corner = document.querySelector('#sandspiel .panel-edge[data-dir="se"]'),
+                        width = () => document.getElementById('sandspiel').getBoundingClientRect().width;
+                    const press = () => corner.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
+                    press();
+                    setTimeout(() => {
+                        const a = width();
+                        press();
+                        done([a, width()]);
+                    }, 100);
+                }),
+        );
         assert.ok(Math.abs(after - before) < 8, `it jumped ${Math.round(before - after)}px`);
         return errors;
     },
@@ -2598,19 +4060,45 @@ const TESTS = {
     },
     async "a malformed smaller tier's cells flow that tier instead"(browser) {
         // Spoilt as the parser adds it, before board.js reads it
-        const { page, errors } = await open(browser, FOLD, { path: '/thelounge.html', init: () => {
-            new MutationObserver((_, o) => { const d = document.getElementById('discord'); if (d) { d.setAttribute('data-mid', '1 2 12'); o.disconnect(); } }).observe(document, { childList: true, subtree: true });
-        } });
-        const bad = await page.evaluate(() => [...document.querySelectorAll('.board > .panel')].filter((p) => ['x', 'y', 'w', 'h'].some((k) => !(+p.style.getPropertyValue('--' + k) > 0))).map((p) => p.id));
+        const { page, errors } = await open(browser, FOLD, {
+            path: '/thelounge.html',
+            init: () => {
+                new MutationObserver((_, o) => {
+                    const d = document.getElementById('discord');
+                    if (d) {
+                        d.setAttribute('data-mid', '1 2 12');
+                        o.disconnect();
+                    }
+                }).observe(document, { childList: true, subtree: true });
+            },
+        });
+        const bad = await page.evaluate(() =>
+            [...document.querySelectorAll('.board > .panel')]
+                .filter((p) => ['x', 'y', 'w', 'h'].some((k) => !(+p.style.getPropertyValue('--' + k) > 0)))
+                .map((p) => p.id),
+        );
         assert.deepEqual(bad, [], 'cells that are not numbers');
-        const half = await page.evaluate(() => ['sites-mind-bending', 'sites-archives'].map((id) => +document.getElementById(id).style.getPropertyValue('--w')));
+        const half = await page.evaluate(() =>
+            ['sites-mind-bending', 'sites-archives'].map((id) => +document.getElementById(id).style.getPropertyValue('--w')),
+        );
         assert.deepEqual(half, [6, 6], 'the tier did not flow');
         return errors;
     },
-    async "a clear board frames a hovered panel, leaves nothing behind a click, hides its grab dots at rest, and a carried panel the page dressed still glows"(browser) {
+    async 'a clear board frames a hovered panel, leaves nothing behind a click, hides its grab dots at rest, and a carried panel the page dressed still glows'(
+        browser,
+    ) {
         const { page, errors } = await open(browser, WIDE, { path: '/thelounge.html' });
-        const state = (id) => page.evaluate((id) => { const p = document.getElementById(id), s = getComputedStyle(p);
-            return { border: s.borderTopColor, glow: s.boxShadow, tools: getComputedStyle(p.querySelector('.panel-tools')).opacity, dots: getComputedStyle(p.querySelector('.panel-dots'), '::before').opacity }; }, id);
+        const state = (id) =>
+            page.evaluate((id) => {
+                const p = document.getElementById(id),
+                    s = getComputedStyle(p);
+                return {
+                    border: s.borderTopColor,
+                    glow: s.boxShadow,
+                    tools: getComputedStyle(p.querySelector('.panel-tools')).opacity,
+                    dots: getComputedStyle(p.querySelector('.panel-dots'), '::before').opacity,
+                };
+            }, id);
         await center(page, 'interesting');
         await page.click('#interesting .filter-btn[data-category="all"]'); // a click: focus without a visible ring
         await page.mouse.move(2, 2);
@@ -2643,17 +4131,29 @@ const TESTS = {
         return errors;
     },
     async 'a clear board shows the sky at rest, a frame when a panel is reached for, and a glow while one is held'(browser) {
-        const { ctx, page, errors } = await open(browser, { viewport: { width: 1300, height: 900 }, isMobile: true, hasTouch: true }, { path: '/thelounge.html' });
+        const { ctx, page, errors } = await open(
+            browser,
+            { viewport: { width: 1300, height: 900 }, isMobile: true, hasTouch: true },
+            { path: '/thelounge.html' },
+        );
         assert.equal(await page.evaluate(() => matchMedia('(hover: none)').matches), true, 'not a touch screen');
         await center(page, 'game');
-        const look = () => page.evaluate(() => { const s = getComputedStyle(document.getElementById('game')); return { fill: s.backgroundColor, border: s.borderTopColor, glow: s.boxShadow }; });
+        const look = () =>
+            page.evaluate(() => {
+                const s = getComputedStyle(document.getElementById('game'));
+                return { fill: s.backgroundColor, border: s.borderTopColor, glow: s.boxShadow };
+            });
         await page.mouse.move(2, 2);
         await settled(page.locator('#game'), false);
         const rest = await look();
         assert.match(rest.fill, /\/ 0\)$|, 0\)$|transparent/, `a fill at rest: ${rest.fill}`);
         assert.match(rest.border, /\/ 0\)$|, 0\)$|transparent/, `a frame at rest: ${rest.border}`);
         // At rest on a touch screen the controls and grab dots are faint
-        const faint = await page.evaluate(() => ['.panel-tools', '.panel-edge[data-dir="se"]'].map((q) => getComputedStyle(document.querySelector(`#game ${q}`)).opacity).concat(getComputedStyle(document.querySelector('#game .panel-dots'), '::before').opacity));
+        const faint = await page.evaluate(() =>
+            ['.panel-tools', '.panel-edge[data-dir="se"]']
+                .map((q) => getComputedStyle(document.querySelector(`#game ${q}`)).opacity)
+                .concat(getComputedStyle(document.querySelector('#game .panel-dots'), '::before').opacity),
+        );
         assert.deepEqual(faint, ['0.35', '0.35', '0.35'], 'touch controls at rest');
         // A tap leaves no frame (its hover would stick)
         const head = await page.locator('#game .panel-head').boundingBox();
@@ -2673,12 +4173,22 @@ const TESTS = {
         assert.ok(glow !== 'none' && glow !== hovered.glow, `no glow of its own while held: ${glow}`);
         return errors;
     },
-    async "in a tier the engine flows, a list panel keeps its wide height"(browser) {
+    async 'in a tier the engine flows, a list panel keeps its wide height'(browser) {
         // The Lounge without its own mid cells, as the parser adds each panel and before board.js reads it
-        const { page, errors } = await open(browser, FOLD, { path: '/thelounge.html', init: () => {
-            new MutationObserver((records) => records.forEach((r) => r.addedNodes.forEach((n) => n.matches?.('.panel') && n.removeAttribute('data-mid')))).observe(document, { childList: true, subtree: true });
-        } });
-        const got = await page.evaluate(() => ['sites-fun', 'sites-beer'].map((id) => { const p = document.getElementById(id); return `${id} ${p.style.getPropertyValue('--h')} ${p.hasAttribute('data-mid') ? 'mid' : ''}`; }));
+        const { page, errors } = await open(browser, FOLD, {
+            path: '/thelounge.html',
+            init: () => {
+                new MutationObserver((records) =>
+                    records.forEach((r) => r.addedNodes.forEach((n) => n.matches?.('.panel') && n.removeAttribute('data-mid'))),
+                ).observe(document, { childList: true, subtree: true });
+            },
+        });
+        const got = await page.evaluate(() =>
+            ['sites-fun', 'sites-beer'].map((id) => {
+                const p = document.getElementById(id);
+                return `${id} ${p.style.getPropertyValue('--h')} ${p.hasAttribute('data-mid') ? 'mid' : ''}`;
+            }),
+        );
         const want = await page.evaluate(() => ['sites-fun', 'sites-beer'].map((id) => `${id} ${document.getElementById(id).dataset.h} `));
         assert.deepEqual(got, want);
         return errors;
@@ -2686,8 +4196,17 @@ const TESTS = {
     async "a list panel (data-scroll) keeps its cells' height, shows more when made taller, and Fit shows it all"(browser) {
         const { page, errors } = await open(browser, WIDE, { path: '/thelounge.html' });
         await center(page, 'sites-fun');
-        const look = () => page.evaluate(() => { const p = document.getElementById('sites-fun'), b = p.querySelector('.panel-body'), box = b.getBoundingClientRect();
-            return { h: +p.style.getPropertyValue('--h'), over: b.scrollHeight - b.clientHeight, shown: [...b.querySelectorAll('.site-link')].filter((a) => a.getBoundingClientRect().bottom <= box.bottom).length }; }); // shown whole
+        const look = () =>
+            page.evaluate(() => {
+                const p = document.getElementById('sites-fun'),
+                    b = p.querySelector('.panel-body'),
+                    box = b.getBoundingClientRect();
+                return {
+                    h: +p.style.getPropertyValue('--h'),
+                    over: b.scrollHeight - b.clientHeight,
+                    shown: [...b.querySelectorAll('.site-link')].filter((a) => a.getBoundingClientRect().bottom <= box.bottom).length,
+                };
+            }); // shown whole
         const start = await look();
         assert.equal(start.h, await page.evaluate(() => +document.getElementById('sites-fun').dataset.h), 'grown past its cells');
         assert.ok(start.over > 0, 'it holds no more than it shows');
@@ -2703,20 +4222,34 @@ const TESTS = {
     },
     async "a finger resting on a panel's title, wobbling as fingers do, still lifts it"(browser) {
         const all = [];
-        for (const [path, id] of [['/nexus.html', 'stack'], ['/thelounge.html', 'picks']]) { // each shorter than the window, so its title is on screen
+        for (const [path, id] of [
+            ['/nexus.html', 'stack'],
+            ['/thelounge.html', 'picks'],
+        ]) {
+            // each shorter than the window, so its title is on screen
             const { ctx, page, errors } = await open(browser, { viewport: { width: 1300, height: 900 }, hasTouch: true }, { path });
             all.push(...errors);
             await center(page, id);
             const cdp = await ctx.newCDPSession(page);
             const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
             // On the title's text: the finger's implicit capture lands on the h2, and the hold hands it to the head
-            const at = await page.evaluate((id) => { const r = document.createRange(); r.selectNodeContents(document.querySelector(`#${id} > .panel-head h2`)); const b = r.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; }, id);
-            await touch('touchStart', [at]); await sleep(150);
-            await touch('touchMove', [{ x: at.x + 2, y: at.y + 1 }]); await sleep(150);
-            await touch('touchMove', [{ x: at.x + 1, y: at.y + 2 }]); await sleep(500);
-            await touch('touchMove', [{ x: at.x + 160, y: at.y }]); await sleep(150);
+            const at = await page.evaluate((id) => {
+                const r = document.createRange();
+                r.selectNodeContents(document.querySelector(`#${id} > .panel-head h2`));
+                const b = r.getBoundingClientRect();
+                return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+            }, id);
+            await touch('touchStart', [at]);
+            await sleep(150);
+            await touch('touchMove', [{ x: at.x + 2, y: at.y + 1 }]);
+            await sleep(150);
+            await touch('touchMove', [{ x: at.x + 1, y: at.y + 2 }]);
+            await sleep(500);
+            await touch('touchMove', [{ x: at.x + 160, y: at.y }]);
+            await sleep(150);
             assert.equal(await arranging(page), true, `${path}: the panel dropped with the finger still down`);
-            await touch('touchEnd', []); await sleep(300);
+            await touch('touchEnd', []);
+            await sleep(300);
             assert.equal(await arranging(page), false, `${path}: lifting the finger ended nothing`);
             await page.context().close();
         }
@@ -2726,12 +4259,31 @@ const TESTS = {
         const all = [];
         for (const opts of [PHONE, FOLD, { viewport: { width: 1100, height: 800 } }]) {
             // Read once its cells hold still: content arriving (the roster's fallback, the game's frame) re-measures
-            const stillCells = async (page) => { let last = '', same = 0; for (let i = 0; i < 40 && same < 4; i++) { const now = String(await cells(page, 'sites-fun')); same = now === last ? same + 1 : 0; last = now; await sleep(100); } return cells(page, 'sites-fun'); };
+            const stillCells = async (page) => {
+                let last = '',
+                    same = 0;
+                for (let i = 0; i < 40 && same < 4; i++) {
+                    const now = String(await cells(page, 'sites-fun'));
+                    same = now === last ? same + 1 : 0;
+                    last = now;
+                    await sleep(100);
+                }
+                return cells(page, 'sites-fun');
+            };
             const fresh = await open(browser, opts, { path: '/thelounge.html' });
             const want = await stillCells(fresh.page);
             await fresh.ctx.close();
             // A visitor who left it on Weird Internet: the filter applies at load, before the board measures again
-            const { page, errors } = await open(browser, opts, { path: '/thelounge.html', init: () => { try { localStorage.setItem('loungeFilter', 'weird'); } catch { /* the game's frame, an error page here */ } } });
+            const { page, errors } = await open(browser, opts, {
+                path: '/thelounge.html',
+                init: () => {
+                    try {
+                        localStorage.setItem('loungeFilter', 'weird');
+                    } catch {
+                        /* the game's frame, an error page here */
+                    }
+                },
+            });
             all.push(fresh.errors, ...errors);
             await page.evaluate(() => document.querySelector('.filter-btn[data-category="all"]').click());
             // Its own width and height (where it sits also follows panels above it, measured as their content arrives)
@@ -2744,25 +4296,45 @@ const TESTS = {
     async "Lounge: a big title's collapsed bar holds its whole head, under reduced motion too"(browser) {
         // Reduced motion gives every property a 0.01ms transition, so the head reads its open size right after the class
         const { page, errors } = await open(browser, FOLD, { path: '/thelounge.html' });
-        await page.evaluate(() => ['picks', 'sandspiel', 'sites-fun'].forEach((id) => document.querySelector(`#${id} > :is(.panel-head, .panel-grab) .panel-collapse`).click()));
+        await page.evaluate(() =>
+            ['picks', 'sandspiel', 'sites-fun'].forEach((id) => document.querySelector(`#${id} > :is(.panel-head, .panel-grab) .panel-collapse`).click()),
+        );
         await frames(page);
-        const spill = await page.evaluate(() => ['picks', 'sandspiel', 'sites-fun'].flatMap((id) => {
-            const p = document.getElementById(id), head = p.querySelector('.panel-head').getBoundingClientRect(), box = p.getBoundingClientRect();
-            return head.bottom > box.bottom - 1 ? [`${id}: head ${(head.bottom - box.bottom + 1).toFixed(1)}px past its bar`] : [];
-        }));
+        const spill = await page.evaluate(() =>
+            ['picks', 'sandspiel', 'sites-fun'].flatMap((id) => {
+                const p = document.getElementById(id),
+                    head = p.querySelector('.panel-head').getBoundingClientRect(),
+                    box = p.getBoundingClientRect();
+                return head.bottom > box.bottom - 1 ? [`${id}: head ${(head.bottom - box.bottom + 1).toFixed(1)}px past its bar`] : [];
+            }),
+        );
         assert.deepEqual(spill, []);
         return errors;
     },
-    async "Lounge: the filter fades the other categories where they sit, and one comes up when pointed at"(browser) {
+    async 'Lounge: the filter fades the other categories where they sit, and one comes up when pointed at'(browser) {
         const { page, errors } = await open(browser, WIDE, { path: '/thelounge.html' });
-        const read = () => page.evaluate(() => [...document.querySelectorAll('.category-box')].map((p) => { const r = p.getBoundingClientRect();
-            return `${p.dataset.category} ${Math.round(r.left)},${Math.round(r.top + scrollY)} ${(+getComputedStyle(p).opacity).toFixed(1)}`; }));
-        const pressed = () => page.evaluate(() => [...document.querySelectorAll('.filter-btn')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.category).join());
+        const read = () =>
+            page.evaluate(() =>
+                [...document.querySelectorAll('.category-box')].map((p) => {
+                    const r = p.getBoundingClientRect();
+                    return `${p.dataset.category} ${Math.round(r.left)},${Math.round(r.top + scrollY)} ${(+getComputedStyle(p).opacity).toFixed(1)}`;
+                }),
+            );
+        const pressed = () =>
+            page.evaluate(() =>
+                [...document.querySelectorAll('.filter-btn')]
+                    .filter((b) => b.getAttribute('aria-pressed') === 'true')
+                    .map((b) => b.dataset.category)
+                    .join(),
+            );
         const before = await read();
         await page.evaluate(() => document.querySelector('.filter-btn[data-category="fun"]').click());
         await sleep(400);
         // Every box where it was (no hole, nothing moved up), Fun bright and the rest faded
-        assert.deepEqual(await read(), before.map((b) => b.replace(/ 1\.0$/, b.startsWith('fun ') ? ' 1.0' : ' 0.3')));
+        assert.deepEqual(
+            await read(),
+            before.map((b) => b.replace(/ 1\.0$/, b.startsWith('fun ') ? ' 1.0' : ' 0.3')),
+        );
         assert.equal(await pressed(), 'fun');
         await center(page, 'sites-stats');
         await page.hover('#sites-stats .category-header');
@@ -2773,7 +4345,13 @@ const TESTS = {
         await page.focus('#sites-weird .site-link');
         await page.keyboard.press('Tab');
         await sleep(400);
-        assert.equal(await page.evaluate(() => [document.activeElement.closest('.category-box')?.id, getComputedStyle(document.getElementById('sites-weird')).opacity].join()), 'sites-weird,1', 'a faded box with keyboard focus in it');
+        assert.equal(
+            await page.evaluate(() =>
+                [document.activeElement.closest('.category-box')?.id, getComputedStyle(document.getElementById('sites-weird')).opacity].join(),
+            ),
+            'sites-weird,1',
+            'a faded box with keyboard focus in it',
+        );
         await page.evaluate(() => document.activeElement.blur());
         await center(page, 'sites-archives');
         const head = await page.locator('#sites-archives .panel-head').boundingBox();
@@ -2792,12 +4370,25 @@ const TESTS = {
         assert.equal(await pressed(), 'all');
         return errors;
     },
-    async "Lounge: a filter remembered from the last visit is on as the page opens, not fading in"(browser) {
+    async 'Lounge: a filter remembered from the last visit is on as the page opens, not fading in'(browser) {
         // Motion allowed, so the fade has its length; read in the first frame after the page's scripts ran
-        const { page, errors } = await open(browser, WIDE, { path: '/thelounge.html', motion: 'no-preference', init: () => {
-            try { localStorage.setItem('loungeFilter', 'weird'); } catch { /* the game's frame, an error page here */ }
-            if (window === top) document.addEventListener('DOMContentLoaded', () => requestAnimationFrame(() => { window.__first = getComputedStyle(document.getElementById('sites-fun')).opacity; }));
-        } });
+        const { page, errors } = await open(browser, WIDE, {
+            path: '/thelounge.html',
+            motion: 'no-preference',
+            init: () => {
+                try {
+                    localStorage.setItem('loungeFilter', 'weird');
+                } catch {
+                    /* the game's frame, an error page here */
+                }
+                if (window === top)
+                    document.addEventListener('DOMContentLoaded', () =>
+                        requestAnimationFrame(() => {
+                            window.__first = getComputedStyle(document.getElementById('sites-fun')).opacity;
+                        }),
+                    );
+            },
+        });
         assert.equal(await page.evaluate(() => window.__first), '0.3', 'Fun in the first frame');
         return errors;
     },
@@ -2809,10 +4400,18 @@ const TESTS = {
             const ids = await page.evaluate(() => [...document.querySelectorAll('.section-panel')].map((p) => p.id));
             for (const id of ids) await page.evaluate((id) => document.querySelector(`#${id} > :is(.panel-head, .panel-grab) .panel-collapse`).click(), id);
             await frames(page);
-            const hit = await page.evaluate((ids) => ids.flatMap((id) => {
-                const head = document.querySelector(`#${id} > .panel-head`), t = head.querySelector('h2').getBoundingClientRect(), tools = head.querySelector('.panel-tools').getBoundingClientRect();
-                return t.right > tools.left + 1 || head.scrollWidth > head.clientWidth + 1 ? [`${id}: title to ${Math.round(t.right)}, tools from ${Math.round(tools.left)}`] : [];
-            }), ids);
+            const hit = await page.evaluate(
+                (ids) =>
+                    ids.flatMap((id) => {
+                        const head = document.querySelector(`#${id} > .panel-head`),
+                            t = head.querySelector('h2').getBoundingClientRect(),
+                            tools = head.querySelector('.panel-tools').getBoundingClientRect();
+                        return t.right > tools.left + 1 || head.scrollWidth > head.clientWidth + 1
+                            ? [`${id}: title to ${Math.round(t.right)}, tools from ${Math.round(tools.left)}`]
+                            : [];
+                    }),
+                ids,
+            );
             assert.deepEqual(hit, [], `${opts.viewport.width}px`);
             await page.context().close();
         }
@@ -2827,21 +4426,69 @@ const TESTS = {
         const edges = { 1440: [52, 52], 901: [32, 32], 390: [16, 16] };
         // The lists shown whole, every other one scrolling in its box: the old page's (mind-bending at 1000 and 1080px, beer from 1340, weird
         // from 1380), and more since its boxes start a few rows taller (Doshus, 2026-10-17)
-        const whole = { 800: 'mind-bending', 901: 'mind-bending', 1000: 'mind-bending beer', 1080: 'mind-bending beer', 1081: 'beer', 1136: 'beer', 1137: 'beer', 1280: 'beer', 1340: 'beer', 1380: 'weird beer', 1440: 'weird beer', 1920: 'weird beer' };
-        const bounds = { 725: '2 2 narrow', 726: '2 2 wide', 736: '2 2 wide', 737: '2 4 wide', 1080: '2 4 wide', 1081: '2 3 wide', 1136: '2 3 wide', 1137: '4 3 wide' };
+        const whole = {
+            800: 'mind-bending',
+            901: 'mind-bending',
+            1000: 'mind-bending beer',
+            1080: 'mind-bending beer',
+            1081: 'beer',
+            1136: 'beer',
+            1137: 'beer',
+            1280: 'beer',
+            1340: 'beer',
+            1380: 'weird beer',
+            1440: 'weird beer',
+            1920: 'weird beer',
+        };
+        const bounds = {
+            725: '2 2 narrow',
+            726: '2 2 wide',
+            736: '2 2 wide',
+            737: '2 4 wide',
+            1080: '2 4 wide',
+            1081: '2 3 wide',
+            1136: '2 3 wide',
+            1137: '4 3 wide',
+        };
         const { ctx, page, errors } = await open(browser, { viewport: { width: 1440, height: 800 } }, { path: '/thelounge.html' });
         all.push(...errors);
-        for (const width of [320, 360, 390, 520, 640, 641, 700, 725, 726, 730, 736, 737, 746, 800, 901, 1000, 1080, 1081, 1136, 1137, 1280, 1340, 1380, 1440, 1920]) {
+        for (const width of [
+            320, 360, 390, 520, 640, 641, 700, 725, 726, 730, 736, 737, 746, 800, 901, 1000, 1080, 1081, 1136, 1137, 1280, 1340, 1380, 1440, 1920,
+        ]) {
             await page.setViewportSize({ width, height: 800 });
             await sleep(350);
             const got = await page.evaluate(() => {
                 const cols = (q) => getComputedStyle(q).gridTemplateColumns.split(' ').length;
                 const side = [...document.querySelectorAll('.panel-body')].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.parentElement.id);
-                const spill = [...document.querySelectorAll('.favorite-card, .game-card')].filter((c) => { const r = c.getBoundingClientRect(); return [...c.children].some((k) => { const q = k.getBoundingClientRect(); return q.left < r.left - 0.5 || q.right > r.right + 0.5; }); }).map((c) => c.textContent.trim().split('\n')[0]);
-                const edges = [Math.round(document.querySelector('.embedded-game').getBoundingClientRect().left), Math.round(document.getElementById('sites-fun').getBoundingClientRect().left)];
+                const spill = [...document.querySelectorAll('.favorite-card, .game-card')]
+                    .filter((c) => {
+                        const r = c.getBoundingClientRect();
+                        return [...c.children].some((k) => {
+                            const q = k.getBoundingClientRect();
+                            return q.left < r.left - 0.5 || q.right > r.right + 0.5;
+                        });
+                    })
+                    .map((c) => c.textContent.trim().split('\n')[0]);
+                const edges = [
+                    Math.round(document.querySelector('.embedded-game').getBoundingClientRect().left),
+                    Math.round(document.getElementById('sites-fun').getBoundingClientRect().left),
+                ];
                 const narrow = getComputedStyle(document.querySelector('.sites-controls')).flexDirection === 'column' ? 'narrow' : 'wide';
-                const whole = [...document.querySelectorAll('.category-box')].filter((p) => { const b = p.querySelector('.panel-body'); return b.scrollHeight - b.clientHeight <= 1; }).map((p) => p.dataset.category).join(' ');
-                return { side, spill, edges, narrow, whole, cols: `${cols(document.querySelector('.favorites-grid'))} ${cols(document.querySelector('.gaming-grid'))} ${[...document.querySelectorAll('.category-links')].map(cols).join('')}` };
+                const whole = [...document.querySelectorAll('.category-box')]
+                    .filter((p) => {
+                        const b = p.querySelector('.panel-body');
+                        return b.scrollHeight - b.clientHeight <= 1;
+                    })
+                    .map((p) => p.dataset.category)
+                    .join(' ');
+                return {
+                    side,
+                    spill,
+                    edges,
+                    narrow,
+                    whole,
+                    cols: `${cols(document.querySelector('.favorites-grid'))} ${cols(document.querySelector('.gaming-grid'))} ${[...document.querySelectorAll('.category-links')].map(cols).join('')}`,
+                };
             });
             assert.deepEqual([got.side, got.spill], [[], []], `${width}px: sideways or spilling`);
             if (old[width]) assert.equal(got.cols, old[width], `${width}px: columns`);
@@ -2857,21 +4504,45 @@ const TESTS = {
         try {
             const { page, errors } = await open(classic, { viewport: { width: 965, height: 800 } }, { path: '/thelounge.html' });
             all.push(...errors);
-            for (const [width, want] of [[965, '232323 mind-bending'], [1355, '211224 beer']]) {
+            for (const [width, want] of [
+                [965, '232323 mind-bending'],
+                [1355, '211224 beer'],
+            ]) {
                 await page.setViewportSize({ width, height: 800 });
                 await sleep(350);
-                assert.ok(await page.evaluate(() => innerWidth - document.documentElement.clientWidth > 0), `${width}px: no scrollbar taking room, so it tests nothing`);
-                assert.equal(await page.evaluate(() => `${[...document.querySelectorAll('.category-links')].map((q) => getComputedStyle(q).gridTemplateColumns.split(' ').length).join('')} ${[...document.querySelectorAll('.category-box')]
-                    .filter((p) => { const b = p.querySelector('.panel-body'); return b.scrollHeight - b.clientHeight <= 1; }).map((p) => p.dataset.category).join(' ')}`), want, `${width}px with classic scrollbars: link columns, lists shown whole`);
+                assert.ok(
+                    await page.evaluate(() => innerWidth - document.documentElement.clientWidth > 0),
+                    `${width}px: no scrollbar taking room, so it tests nothing`,
+                );
+                assert.equal(
+                    await page.evaluate(
+                        () =>
+                            `${[...document.querySelectorAll('.category-links')].map((q) => getComputedStyle(q).gridTemplateColumns.split(' ').length).join('')} ${[
+                                ...document.querySelectorAll('.category-box'),
+                            ]
+                                .filter((p) => {
+                                    const b = p.querySelector('.panel-body');
+                                    return b.scrollHeight - b.clientHeight <= 1;
+                                })
+                                .map((p) => p.dataset.category)
+                                .join(' ')}`,
+                    ),
+                    want,
+                    `${width}px with classic scrollbars: link columns, lists shown whole`,
+                );
             }
         } finally {
             await classic.close();
         }
         return all;
     },
-    async "a panel the page sets in from its cells (--inset): the ghost frames it, a drag reads from its frame, a resize stops at its landing edge"(browser) {
+    async 'a panel the page sets in from its cells (--inset): the ghost frames it, a drag reads from its frame, a resize stops at its landing edge'(browser) {
         const all = [];
-        const rect = (page, sel) => page.evaluate((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; }, sel);
+        const rect = (page, sel) =>
+            page.evaluate((sel) => {
+                const r = document.querySelector(sel).getBoundingClientRect();
+                return [Math.round(r.left), Math.round(r.right)];
+            }, sel);
         // Grabs a panel by its head and starts carrying it (dir: which way the nudge goes)
         const grab = async (page, id, dir = 1) => {
             const h = await page.locator(`#${id} > .panel-head`).boundingBox();
@@ -2884,11 +4555,15 @@ const TESTS = {
         // A Lounge box sits in by a section panel's edge above a phone, a section panel out by it on
         // one. A drag that read a frame's side off by that edge would take 0.55 of a cell past half
         // toward the board's edge (a box rightward, a section panel leftward, so it starts at the right)
-        for (const [opts, id, dir] of [[WIDE, 'sites-fun', 1], [{ viewport: { width: 390, height: 844 } }, 'interesting', -1]]) {
+        for (const [opts, id, dir] of [
+            [WIDE, 'sites-fun', 1],
+            [{ viewport: { width: 390, height: 844 } }, 'interesting', -1],
+        ]) {
             const { page, errors } = await open(browser, opts, { path: '/thelounge.html' });
             all.push(...errors);
             await center(page, id);
-            if (dir < 0) { // as narrow as it goes (its title's longest word holds it at 4 of 6 columns), at the right
+            if (dir < 0) {
+                // as narrow as it goes (its title's longest word holds it at 4 of 6 columns), at the right
                 await page.focus(`#${id} > .panel-edge[data-dir="se"]`);
                 for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft');
                 await page.focus(`#${id} > :is(.panel-head, .panel-grab) .panel-grip`);
@@ -2896,9 +4571,13 @@ const TESTS = {
                 await sleep(300);
                 await center(page, id);
             }
-            const start = await cells(page, id), frame = await rect(page, `#${id}`);
+            const start = await cells(page, id),
+                frame = await rect(page, `#${id}`);
             if (dir < 0) assert.deepEqual([start[0], start[2]], [3, 4], `${id} made narrow at the right`);
-            const cw = await page.evaluate(() => { const b = document.querySelector('.board'); return b.clientWidth / +getComputedStyle(b).getPropertyValue('--cols'); });
+            const cw = await page.evaluate(() => {
+                const b = document.querySelector('.board');
+                return b.clientWidth / +getComputedStyle(b).getPropertyValue('--cols');
+            });
             const h = await grab(page, id, dir);
             assert.deepEqual(await rect(page, '.board-ghost'), frame, `${opts.viewport.width}px: the ghost frames ${id} where it sits`);
             await page.mouse.move(h.x + 40 + cw * 0.55 * dir, h.y + 20, { steps: 4 }); // just past half a cell: no snap yet
@@ -2912,7 +4591,11 @@ const TESTS = {
         {
             const { page, errors } = await open(browser);
             all.push(...errors);
-            await page.evaluate(() => { const p = document.getElementById('stack'); p.style.fontSize = '24px'; p.style.setProperty('--inset', '1em'); });
+            await page.evaluate(() => {
+                const p = document.getElementById('stack');
+                p.style.fontSize = '24px';
+                p.style.setProperty('--inset', '1em');
+            });
             await center(page, 'stack');
             const frame = await rect(page, '#stack');
             await grab(page, 'stack');
@@ -2940,25 +4623,37 @@ const TESTS = {
         for (const opts of [WIDE, { viewport: { width: 1280, height: 800 } }, FOLD, PHONE, SMALL]) {
             const { page, errors } = await open(browser, opts, { path: '/thelounge.html' });
             all.push(...errors);
-            const off = await page.evaluate(() => [...document.querySelectorAll('.panel-head > :is(.section-title, .category-header)')].flatMap((t) => {
-                const p = t.closest('.panel').getBoundingClientRect(), tools = t.parentElement.querySelector('.panel-tools').getBoundingClientRect();
-                const r = document.createRange();
-                r.selectNodeContents(t);
-                const text = r.getBoundingClientRect(), id = t.closest('.panel').id, out = [];
-                const shift = text.left + text.width / 2 - (p.left + p.width / 2);
-                if (Math.abs(shift) > 1.5) out.push(`${id}: ${Math.round(shift)}px off center`);
-                if ([...r.getClientRects()].some((l) => l.left < tools.right - 1 && tools.left < l.right - 1 && l.top < tools.bottom - 1 && tools.top < l.bottom - 1)) out.push(`${id}: under the tools`);
-                // A narrow head (32rem or less) gives its title the whole width: one that fits there takes one line
-                const head = getComputedStyle(t.parentElement), room = t.parentElement.clientWidth - parseFloat(head.paddingLeft) - parseFloat(head.paddingRight);
-                const lines = new Set([...r.getClientRects()].map((l) => Math.round(l.top))).size;
-                t.style.whiteSpace = 'nowrap';
-                const one = r.getBoundingClientRect().width;
-                t.style.removeProperty('white-space');
-                if (room <= 512 && one <= room && lines > 1) out.push(`${id}: ${lines} lines though ${Math.round(one)}px fits in ${Math.round(room)}px`);
-                // A section's title is as wide as its words, so its gradient runs across them
-                if (t.matches('.section-title') && lines === 1 && t.getBoundingClientRect().width - text.width > 2) out.push(`${id}: title ${Math.round(t.getBoundingClientRect().width)}px wide for ${Math.round(text.width)}px of words`);
-                return out;
-            }));
+            const off = await page.evaluate(() =>
+                [...document.querySelectorAll('.panel-head > :is(.section-title, .category-header)')].flatMap((t) => {
+                    const p = t.closest('.panel').getBoundingClientRect(),
+                        tools = t.parentElement.querySelector('.panel-tools').getBoundingClientRect();
+                    const r = document.createRange();
+                    r.selectNodeContents(t);
+                    const text = r.getBoundingClientRect(),
+                        id = t.closest('.panel').id,
+                        out = [];
+                    const shift = text.left + text.width / 2 - (p.left + p.width / 2);
+                    if (Math.abs(shift) > 1.5) out.push(`${id}: ${Math.round(shift)}px off center`);
+                    if (
+                        [...r.getClientRects()].some(
+                            (l) => l.left < tools.right - 1 && tools.left < l.right - 1 && l.top < tools.bottom - 1 && tools.top < l.bottom - 1,
+                        )
+                    )
+                        out.push(`${id}: under the tools`);
+                    // A narrow head (32rem or less) gives its title the whole width: one that fits there takes one line
+                    const head = getComputedStyle(t.parentElement),
+                        room = t.parentElement.clientWidth - parseFloat(head.paddingLeft) - parseFloat(head.paddingRight);
+                    const lines = new Set([...r.getClientRects()].map((l) => Math.round(l.top))).size;
+                    t.style.whiteSpace = 'nowrap';
+                    const one = r.getBoundingClientRect().width;
+                    t.style.removeProperty('white-space');
+                    if (room <= 512 && one <= room && lines > 1) out.push(`${id}: ${lines} lines though ${Math.round(one)}px fits in ${Math.round(room)}px`);
+                    // A section's title is as wide as its words, so its gradient runs across them
+                    if (t.matches('.section-title') && lines === 1 && t.getBoundingClientRect().width - text.width > 2)
+                        out.push(`${id}: title ${Math.round(t.getBoundingClientRect().width)}px wide for ${Math.round(text.width)}px of words`);
+                    return out;
+                }),
+            );
             assert.deepEqual(off, [], `${opts.viewport.width}px: ${off.join('; ')}`);
             await page.context().close();
         }
@@ -2969,11 +4664,23 @@ const TESTS = {
         const { page, errors } = await open(browser, WIDE, { browse: true });
         await center(page, 'stack');
         assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-board-edit')), false);
-        const seen = () => page.evaluate(() => {
-            const vis = (sel) => [...document.querySelectorAll(sel)].filter((n) => { const c = getComputedStyle(n); return c.visibility !== 'hidden' && c.pointerEvents !== 'none' && c.display !== 'none'; }).length;
-            return { tools: vis('.panel-tools'), dots: vis('.panel-dots'), edges: vis('.panel-edge'), grab: vis('.panel-grab'), close: vis('.panel-close'), add: vis('.board-bar > .board-add'),
-                cursor: getComputedStyle(document.querySelector('#stack > .panel-head')).cursor };
-        });
+        const seen = () =>
+            page.evaluate(() => {
+                const vis = (sel) =>
+                    [...document.querySelectorAll(sel)].filter((n) => {
+                        const c = getComputedStyle(n);
+                        return c.visibility !== 'hidden' && c.pointerEvents !== 'none' && c.display !== 'none';
+                    }).length;
+                return {
+                    tools: vis('.panel-tools'),
+                    dots: vis('.panel-dots'),
+                    edges: vis('.panel-edge'),
+                    grab: vis('.panel-grab'),
+                    close: vis('.panel-close'),
+                    add: vis('.board-bar > .board-add'),
+                    cursor: getComputedStyle(document.querySelector('#stack > .panel-head')).cursor,
+                };
+            });
         assert.deepEqual(await seen(), { tools: 0, dots: 0, edges: 0, grab: 0, close: 0, add: 0, cursor: 'default' });
         const before = await cells(page, 'stack');
         await drag(page, '#stack .panel-head', 200, 0);
@@ -2986,9 +4693,17 @@ const TESTS = {
         await page.click('.board-edit');
         assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-board-edit')), false);
         const open1 = await page.evaluate(() => {
-            const vis = (n) => { const c = getComputedStyle(n); return c.visibility !== 'hidden' && c.pointerEvents !== 'none'; };
+            const vis = (n) => {
+                const c = getComputedStyle(n);
+                return c.visibility !== 'hidden' && c.pointerEvents !== 'none';
+            };
             const q = (s) => document.querySelector('#stack > .panel-head ' + s);
-            return { collapse: vis(q('.panel-collapse')), close: vis(q('.panel-close')), grip: vis(q('.panel-grip')), collapsed: document.getElementById('stack').classList.contains('is-collapsed') };
+            return {
+                collapse: vis(q('.panel-collapse')),
+                close: vis(q('.panel-close')),
+                grip: vis(q('.panel-grip')),
+                collapsed: document.getElementById('stack').classList.contains('is-collapsed'),
+            };
         });
         assert.deepEqual(open1, { collapse: true, close: false, grip: false, collapsed: true });
         await page.click('#stack .panel-collapse');
@@ -2998,8 +4713,13 @@ const TESTS = {
     },
     async 'Edit layout sets data-board-edit and aria-pressed; Escape leaves, except mid-drag'(browser) {
         const { page, errors } = await open(browser, WIDE, { browse: true });
-        const state = () => page.evaluate(() => ({ on: document.documentElement.hasAttribute('data-board-edit'), text: document.querySelector('.board-edit').textContent, pressed: document.querySelector('.board-edit').getAttribute('aria-pressed') }));
-        assert.equal(await page.locator('.board-edit').count(), 1, 'one button, on the page board\'s bar');
+        const state = () =>
+            page.evaluate(() => ({
+                on: document.documentElement.hasAttribute('data-board-edit'),
+                text: document.querySelector('.board-edit').textContent,
+                pressed: document.querySelector('.board-edit').getAttribute('aria-pressed'),
+            }));
+        assert.equal(await page.locator('.board-edit').count(), 1, "one button, on the page board's bar");
         assert.equal(await page.locator('.panel .board-edit').count(), 0);
         assert.deepEqual(await state(), { on: false, text: 'Edit layout', pressed: 'false' });
         await page.click('.board-edit');
@@ -3014,31 +4734,41 @@ const TESTS = {
         assert.deepEqual(await state(), { on: false, text: 'Edit layout', pressed: 'false' });
         return errors;
     },
-    async 'Edit: a headed card\'s [▾] [✕] sit top right, a headless card\'s ✕ top left'(browser) {
+    async "Edit: a headed card's [▾] [✕] sit top right, a headless card's ✕ top left"(browser) {
         const { page, errors } = await open(browser);
         await center(page, 'stack');
-        const box = (sel) => page.evaluate((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; }, sel);
-        const panel = await box('#stack'), col = await box('#stack > .panel-head .panel-collapse'), x = await box('#stack > .panel-head .panel-close');
+        const box = (sel) =>
+            page.evaluate((sel) => {
+                const r = document.querySelector(sel).getBoundingClientRect();
+                return { l: r.left, r: r.right, t: r.top, b: r.bottom };
+            }, sel);
+        const panel = await box('#stack'),
+            col = await box('#stack > .panel-head .panel-collapse'),
+            x = await box('#stack > .panel-head .panel-close');
         assert.ok(col.l > panel.l + (panel.r - panel.l) / 2 && x.l > col.r - 1, 'collapse then ✕, both on the right');
         assert.ok(x.r <= panel.r && x.t >= panel.t && x.b <= panel.t + 80, 'inside the head, top right');
         assert.ok(col.r <= x.l + 1, 'no overlap between the two');
         const heads = await page.evaluate(() => [...document.querySelectorAll('.panel > .panel-grab')].length);
         assert.ok(heads > 0, 'the page has a headless card');
         const both = await page.evaluate(() => {
-            const g = document.querySelector('.panel-media > .panel-grab'), p = g.parentElement, pr = p.getBoundingClientRect(), xr = g.querySelector('.panel-close').getBoundingClientRect(), gr = g.querySelector('.panel-grip').getBoundingClientRect();
+            const g = document.querySelector('.panel-media > .panel-grab'),
+                p = g.parentElement,
+                pr = p.getBoundingClientRect(),
+                xr = g.querySelector('.panel-close').getBoundingClientRect(),
+                gr = g.querySelector('.panel-grip').getBoundingClientRect();
             return { left: xr.left - pr.left, mid: (pr.right - pr.left) / 2, top: xr.top - pr.top, gripBelow: gr.top >= xr.top, id: p.id };
         });
         assert.ok(both.left < both.mid && both.top < 24, 'headless ✕ is top-left: ' + JSON.stringify(both));
         return errors;
     },
-
 };
 
 void (async () => {
     const server = await serve();
     base = `http://127.0.0.1:${server.address().port}`;
     const browser = inEdit(await chromium.launch(LAUNCH));
-    let failed = 0, ran = 0;
+    let failed = 0,
+        ran = 0;
     for (const [name, test] of Object.entries(TESTS)) {
         if (process.env.ONLY && !name.includes(process.env.ONLY)) continue; // ONLY=<part of a name> runs just those
         ran++;
@@ -3054,7 +4784,7 @@ void (async () => {
     }
     await browser.close();
     server.close();
-    if (!ran) failed = 1, console.log(`ONLY=${process.env.ONLY} matches no case`);
+    if (!ran) ((failed = 1), console.log(`ONLY=${process.env.ONLY} matches no case`));
     console.log(failed ? `\n${failed} failed` : '\nall board tests passed');
     process.exitCode = failed ? 1 : 0;
 })();

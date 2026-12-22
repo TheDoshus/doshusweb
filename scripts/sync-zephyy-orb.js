@@ -6,10 +6,7 @@ const ROOT = path.join(__dirname, '..');
 const PROFILE_PATH = path.join(ROOT, 'public', 'zephyy.html');
 const STAMP_PATTERN = /^[ \t]*<!-- zp-chat:start -->[\s\S]*?^[ \t]*<!-- zp-chat:end -->/m;
 // The Firebase SDK is not among them: zephyy-live.js loads it when the chat needs it
-const SCRIPT_KEYS = [
-    'js/zephyy-live.js',
-    'js/zephyy-orb.js'
-];
+const SCRIPT_KEYS = ['js/zephyy-live.js', 'js/zephyy-orb.js'];
 const SUBPAGES = ['crew', 'qa', 'changelog', 'status'];
 // Keys the stamp OWNS on subpages (always re-stamped at the profile's current
 // version); any other required key would be insert-if-missing only.
@@ -34,11 +31,13 @@ function canonicalMarkup(source) {
 function canonicalScripts(source) {
     const tags = scriptTags(source);
     return SCRIPT_KEYS.map(function (key) {
-        const found = tags.find(function (item) { return item.key === key; });
+        const found = tags.find(function (item) {
+            return item.key === key;
+        });
         if (!found) throw new Error(`Could not find required script ${key} in public/zephyy.html`);
         return {
             key: key,
-            tag: found.tag.replace(/src="js\//, 'src="/js/')
+            tag: found.tag.replace(/src="js\//, 'src="/js/'),
         };
     });
 }
@@ -53,10 +52,18 @@ function stampPage(filePath, markup, requiredScripts) {
             withoutStamp = withoutStamp.replace(new RegExp('[ \\t]*' + item.tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\n?'), '');
         }
     });
-    const loadedKeys = new Set(scriptTags(withoutStamp).map(function (item) { return item.key; }));
+    const loadedKeys = new Set(
+        scriptTags(withoutStamp).map(function (item) {
+            return item.key;
+        }),
+    );
     const scriptLines = requiredScripts
-        .filter(function (item) { return OWNED_KEYS.includes(item.key) || !loadedKeys.has(item.key); })
-        .map(function (item) { return `    ${item.tag}`; });
+        .filter(function (item) {
+            return OWNED_KEYS.includes(item.key) || !loadedKeys.has(item.key);
+        })
+        .map(function (item) {
+            return `    ${item.tag}`;
+        });
     const stamp = markup.replace(/^([ \t]*)<!-- zp-chat:end -->/m, scriptLines.join('\n') + '\n$1<!-- zp-chat:end -->');
 
     withoutStamp = withoutStamp.replace(/\n+<\/body>/, '\n</body>');

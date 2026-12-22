@@ -30,8 +30,30 @@ const QUALITY = { vmaf: 90, ssim: 0.97 }; // the bar a candidate must clear
 const IMAGE = /\.(jpe?g|png|gif|heic)$/i;
 const CRF_LADDER = [32, 36, 40];
 const ENCODE = {
-    video: (crf) => ['-map', '0:v:0', '-map', '0:a:0?', '-pix_fmt', 'yuv420p', '-c:v', 'libvpx-vp9', '-crf', `${crf}`,
-        '-b:v', '0', '-row-mt', '1', '-deadline', 'good', '-cpu-used', '2', '-c:a', 'libopus', '-b:a', '96k'],
+    video: (crf) => [
+        '-map',
+        '0:v:0',
+        '-map',
+        '0:a:0?',
+        '-pix_fmt',
+        'yuv420p',
+        '-c:v',
+        'libvpx-vp9',
+        '-crf',
+        `${crf}`,
+        '-b:v',
+        '0',
+        '-row-mt',
+        '1',
+        '-deadline',
+        'good',
+        '-cpu-used',
+        '2',
+        '-c:a',
+        'libopus',
+        '-b:a',
+        '96k',
+    ],
     image: () => ['-c:v', 'libwebp', '-quality', '85', '-compression_level', '6'],
     gif: () => ['-c:v', 'libwebp_anim', '-quality', '85', '-compression_level', '6', '-loop', '0'],
 };
@@ -39,8 +61,7 @@ const RECIPE = JSON.stringify([ENCODE.video(0), ENCODE.image(), CRF_LADDER, QUAL
 const APPLY = process.argv.includes('--apply');
 const ONLY = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 
-const run = (cmd, args, minutes = 30) =>
-    spawnSync(cmd, args, { encoding: 'utf8', timeout: minutes * 60e3, maxBuffer: 256 << 20 });
+const run = (cmd, args, minutes = 30) => spawnSync(cmd, args, { encoding: 'utf8', timeout: minutes * 60e3, maxBuffer: 256 << 20 });
 const kb = (n) => `${Math.round(n / 1024)} KB`;
 const lastLine = (text) => (text || '').trim().split('\n').pop() || 'no output';
 
@@ -75,17 +96,16 @@ function exifOrientation(file) {
 }
 
 function videoFrames(file) {
-    const p = run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-count_packets',
-        '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', file]);
+    const p = run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-count_packets', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', file]);
     return +p.stdout.trim() || null;
 }
 // VMAF pairs frames by timestamp; WebM's ms-rounded stamps mispair fast cuts unless both inputs
 // are read at one fixed rate (-r 30), which pairs them frame by frame (handoff 2026-10-03)
 function score(kind, candidate, reference) {
-    const metric = kind === 'video'
-        ? ['-r', '30', '-i', candidate, '-r', '30', '-i', reference, '-lavfi',
-            '[0:v]format=yuv420p[d];[1:v]format=yuv420p[r];[d][r]libvmaf=n_threads=4']
-        : ['-i', candidate, '-i', reference, '-lavfi', '[0:v]format=yuv444p[d];[1:v]format=yuv444p[r];[d][r]ssim'];
+    const metric =
+        kind === 'video'
+            ? ['-r', '30', '-i', candidate, '-r', '30', '-i', reference, '-lavfi', '[0:v]format=yuv420p[d];[1:v]format=yuv420p[r];[d][r]libvmaf=n_threads=4']
+            : ['-i', candidate, '-i', reference, '-lavfi', '[0:v]format=yuv444p[d];[1:v]format=yuv444p[r];[d][r]ssim'];
     const out = run('ffmpeg', ['-hide_banner', ...metric, '-f', 'null', '-']).stderr;
     const m = (kind === 'video' ? /VMAF score:?\s*([\d.]+)/ : /All:([\d.]+)/).exec(out);
     return m ? +m[1] : null;
@@ -124,12 +144,18 @@ function measure(name, src, size) {
         const after = fs.statSync(candidate).size;
         const quality = score(kind === 'gif' ? 'image' : kind, candidate, input);
         const sameFrames = kind !== 'video' || videoFrames(candidate) === videoFrames(input);
-        const verdict = quality === null ? 'keep: unmeasured'
-            : !sameFrames ? 'keep: frame count changed'
-            : quality < bar ? 'keep: quality'
-            : after >= size ? 'keep: bigger'
-            : after > most ? 'keep: over budget'
-            : 'convert';
+        const verdict =
+            quality === null
+                ? 'keep: unmeasured'
+                : !sameFrames
+                  ? 'keep: frame count changed'
+                  : quality < bar
+                    ? 'keep: quality'
+                    : after >= size
+                      ? 'keep: bigger'
+                      : after > most
+                        ? 'keep: over budget'
+                        : 'convert';
         console.log(verdict);
         result = { verdict, candidate, outName, after, quality, metric, ...(crf && { note: `CRF ${crf}` }) };
         if (!['keep: bigger', 'keep: over budget'].includes(verdict)) break; // a win, or quality under the bar: higher CRF only gets worse
@@ -139,7 +165,11 @@ function measure(name, src, size) {
 
 fs.mkdirSync(CACHE, { recursive: true });
 let results = {};
-try { results = JSON.parse(fs.readFileSync(RESULTS, 'utf8')); } catch { /* first run */ }
+try {
+    results = JSON.parse(fs.readFileSync(RESULTS, 'utf8'));
+} catch {
+    /* first run */
+}
 const files = readdirSorted(MEMES)
     .filter((f) => IMAGE.test(f) || (BUDGET.VIDEO.test(f) && (!/\.webm$/i.test(f) || fs.statSync(path.join(MEMES, f)).size > BUDGET.video)))
     .filter((f) => !ONLY.length || ONLY.includes(f));
@@ -162,7 +192,9 @@ console.log(`\n${'meme'.padEnd(44)}${'before'.padStart(10)}${'after'.padStart(10
 for (const [name, r] of rows) {
     const saved = r.after ? `${Math.round((1 - r.after / r.size) * 100)}%` : '';
     const q = r.quality != null ? `${r.metric} ${r.metric === 'VMAF' ? r.quality.toFixed(1) : r.quality.toFixed(3)}` : '';
-    console.log(`${name.slice(0, 43).padEnd(44)}${kb(r.size).padStart(10)}${(r.after ? kb(r.after) : '').padStart(10)}${saved.padStart(7)}  ${q.padEnd(14)}${r.verdict}${r.note ? ` (${r.note})` : ''}`);
+    console.log(
+        `${name.slice(0, 43).padEnd(44)}${kb(r.size).padStart(10)}${(r.after ? kb(r.after) : '').padStart(10)}${saved.padStart(7)}  ${q.padEnd(14)}${r.verdict}${r.note ? ` (${r.note})` : ''}`,
+    );
 }
 const wins = rows.filter(([, r]) => r.verdict === 'convert');
 const saving = wins.reduce((s, [, r]) => s + r.size - r.after, 0);
@@ -175,7 +207,8 @@ if (!APPLY) {
 for (const [name, r] of wins) {
     // Copied beside it, then renamed over it in one step: an interrupted run leaves the old file or the new, never half of one
     // (a .part left behind is dot-named, so it never deploys, and bun run check names it)
-    const out = path.join(MEMES, r.outName), part = path.join(MEMES, `.${r.outName}.part`);
+    const out = path.join(MEMES, r.outName),
+        part = path.join(MEMES, `.${r.outName}.part`);
     fs.copyFileSync(r.candidate, part);
     fs.renameSync(part, out);
     // The original stays in git history. A WebM replaced in place keeps its name though /assets/ is cached as immutable: a
@@ -186,4 +219,6 @@ for (const [name, r] of wins) {
 }
 fs.writeFileSync(RESULTS, JSON.stringify(results, null, 2));
 const list = run(process.execPath, [path.join(__dirname, 'generate-meme-list.js')], 1);
-console.log(list.status === 0 ? 'meme-list.json regenerated. Review, then commit the swapped files and the list.' : `meme list failed: ${lastLine(list.stderr)}`);
+console.log(
+    list.status === 0 ? 'meme-list.json regenerated. Review, then commit the swapped files and the list.' : `meme list failed: ${lastLine(list.stderr)}`,
+);

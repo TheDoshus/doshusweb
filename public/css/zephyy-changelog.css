@@ -1,4 +1,6 @@
-:root { --accent: var(--brand-purple); }
+:root {
+    --accent: var(--brand-purple);
+}
 
 /* ── Chapter Timeline ── */
 .cl-timeline {
@@ -43,10 +45,18 @@
     animation: clPulse 3s ease-in-out infinite;
 }
 @keyframes clPulse {
-    0%, 100% { box-shadow: 0 0 12px oklch(var(--brand-purple) / 0.4); }
-    50%       { box-shadow: 0 0 24px oklch(var(--brand-purple) / 0.8); }
+    0%,
+    100% {
+        box-shadow: 0 0 12px oklch(var(--brand-purple) / 0.4);
+    }
+    50% {
+        box-shadow: 0 0 24px oklch(var(--brand-purple) / 0.8);
+    }
 }
-.cl-chapter-body { flex: 1; padding-top: 6px; }
+.cl-chapter-body {
+    flex: 1;
+    padding-top: 6px;
+}
 .cl-chapter-ver {
     font-family: var(--font-mono);
     font-size: 0.7rem;
@@ -105,14 +115,40 @@
     flex-shrink: 0;
     font-family: var(--font-mono);
 }
-.cl-log-type.added   { background: oklch(var(--brand-teal)   / 0.12); color: oklch(var(--brand-teal));   border: 1px solid oklch(var(--brand-teal)   / 0.2); }
-.cl-log-type.changed { background: oklch(var(--brand-purple) / 0.12); color: oklch(var(--brand-purple)); border: 1px solid oklch(var(--brand-purple) / 0.2); }
-.cl-log-type.fixed   { background: oklch(var(--brand-green)  / 0.12); color: oklch(var(--brand-green));  border: 1px solid oklch(var(--brand-green)  / 0.2); }
-.cl-log-type.removed { background: oklch(var(--brand-red,65% 0.33 30) / 0.12); color: oklch(65% 0.25 20); border: 1px solid oklch(65% 0.25 20 / 0.2); }
-.cl-log-desc { min-width: 0; overflow-wrap: anywhere; opacity: 0.85; line-height: 1.5; } /* long names wrap on phones */
+.cl-log-type.added {
+    background: oklch(var(--brand-teal) / 0.12);
+    color: oklch(var(--brand-teal));
+    border: 1px solid oklch(var(--brand-teal) / 0.2);
+}
+.cl-log-type.changed {
+    background: oklch(var(--brand-purple) / 0.12);
+    color: oklch(var(--brand-purple));
+    border: 1px solid oklch(var(--brand-purple) / 0.2);
+}
+.cl-log-type.fixed {
+    background: oklch(var(--brand-green) / 0.12);
+    color: oklch(var(--brand-green));
+    border: 1px solid oklch(var(--brand-green) / 0.2);
+}
+.cl-log-type.removed {
+    background: oklch(var(--brand-red, 65% 0.33 30) / 0.12);
+    color: oklch(65% 0.25 20);
+    border: 1px solid oklch(65% 0.25 20 / 0.2);
+}
+.cl-log-desc {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    opacity: 0.85;
+    line-height: 1.5;
+} /* long names wrap on phones */
 
 /* ── Wounds ── */
-.cl-wounds { display: flex; flex-direction: column; gap: 0.6rem; margin-top: 1rem; }
+.cl-wounds {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    margin-top: 1rem;
+}
 .cl-wound {
     display: flex;
     align-items: flex-start;
@@ -133,11 +169,40 @@
     flex-shrink: 0;
     margin-top: 1px;
 }
-.cl-wound-status.open       { background: oklch(65% 0.25 20 / 0.15); color: oklch(70% 0.2 20);  border: 1px solid oklch(65% 0.25 20 / 0.25); }
-.cl-wound-status.monitoring { background: oklch(var(--brand-gold) / 0.12); color: oklch(var(--brand-gold)); border: 1px solid oklch(var(--brand-gold) / 0.2); }
-.cl-wound-status.resolved   { background: oklch(var(--brand-green) / 0.12); color: oklch(var(--brand-green)); border: 1px solid oklch(var(--brand-green) / 0.2); }
-.cl-wound-body { flex: 1; }
-.cl-wound-title { font-weight: 600; color: var(--text-main); margin-bottom: 0.2rem; }
-.cl-wound-desc  { color: var(--text-muted); font-size: 0.8rem; line-height: 1.5; }
-.cl-section-intro { color: var(--text-muted); font-size: 0.9rem; margin: 0 0 2rem; }
-.cl-chapter-dot--future { opacity: 0.3; border-style: dashed; }
+.cl-wound-status.open {
+    background: oklch(65% 0.25 20 / 0.15);
+    color: oklch(70% 0.2 20);
+    border: 1px solid oklch(65% 0.25 20 / 0.25);
+}
+.cl-wound-status.monitoring {
+    background: oklch(var(--brand-gold) / 0.12);
+    color: oklch(var(--brand-gold));
+    border: 1px solid oklch(var(--brand-gold) / 0.2);
+}
+.cl-wound-status.resolved {
+    background: oklch(var(--brand-green) / 0.12);
+    color: oklch(var(--brand-green));
+    border: 1px solid oklch(var(--brand-green) / 0.2);
+}
+.cl-wound-body {
+    flex: 1;
+}
+.cl-wound-title {
+    font-weight: 600;
+    color: var(--text-main);
+    margin-bottom: 0.2rem;
+}
+.cl-wound-desc {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    line-height: 1.5;
+}
+.cl-section-intro {
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    margin: 0 0 2rem;
+}
+.cl-chapter-dot--future {
+    opacity: 0.3;
+    border-style: dashed;
+}
