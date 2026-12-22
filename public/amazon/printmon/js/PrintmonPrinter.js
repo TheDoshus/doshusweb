@@ -43,16 +43,12 @@ function printFailed() {
 function quietPrintFailed() {
 	console.log("Failed to print the barcode!\nIDK why.. is your printer on? It just be like dat sometimes.");
 }
-function trimTextField(barcode, text) {
-	if (document.getElementById("nowhitespace").checked) {
-		barcode = barcode.trim();
-		text = text.trim();
-	}
+function trimTextField(text) {
+	return document.getElementById("nowhitespace").checked ? text.trim() : text;
 }
 function printlabel() {
-	var barcode = document.getElementById("barcodedata").value;
-	var text = document.getElementById("displaytext").value;
-	trimTextField(barcode, text);
+	var barcode = trimTextField(document.getElementById("barcodedata").value);
+	var text = trimTextField(document.getElementById("displaytext").value);
 	getStatus(
 		"http://localhost:" + webuiport + "/printer?action=print&type=barcode&" +
 		"data=" + asciihex(barcode) +
@@ -66,7 +62,7 @@ function printlabel() {
 	document.getElementById('barcodedata').select();
 }
 function printSticker(printString) {
-	trimTextField(printString, printString);
+	printString = trimTextField(printString);
 	getStatus(
 		"http://localhost:" + webuiport + "/printer?action=print&type=barcode&" +
 		"data=" + asciihex(printString) +
