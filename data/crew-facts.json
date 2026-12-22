@@ -6,8 +6,8 @@
       "id": "zephyy",
       "name": "Zephyy",
       "models": [
-        "anthropic-credits/claude-sonnet-5-5",
-        "anthropic-credits/claude-sonnet-5-5",
+        "anthropic-credits/claude-opus-5-5",
+        "openai/gpt-6.1-sol",
         "xai/grok-4.7",
         "opencode/glm-5.3-flash",
         "openrouter/auto"
@@ -88,6 +88,11 @@
       "id": "grok",
       "name": "Grok CLI",
       "role": "Builds and runs the security pass and sweeps, cross-family beside Sol."
+    },
+    {
+      "id": "webchat",
+      "name": "Gemini (AI Studio)",
+      "role": "Gives the crew a Gemini second opinion on a pasted brief or diff."
     }
   ],
   "userAgent": {
