@@ -1,0 +1,19 @@
+# Read by Bun itself. `bun run check` runs the linter over the whole site and fails on any finding.
+[lint]
+# Printmon (hands off, AGENTS.md § Layout) and copies of other people's code are not ours to lint
+ignorePatterns = ["public/amazon/", "vendor/"]
+
+# main.js defines these for the scripts that load after it (dataLayer is Google's tag)
+[lint.globals]
+store = "readonly"
+haptic = "readonly"
+prefersReducedMotion = "readonly"
+dataLayer = "readonly"
+
+[lint.rules]
+# A promise nobody waits for loses its error. Bun turns these on by itself only for TypeScript
+"@typescript-eslint/no-floating-promises" = "error"
+"@typescript-eslint/no-misused-promises" = "error"
+# `catch (e) {}` on purpose is fine here; the rest of both rules stays
+"no-unused-vars" = ["warn", { caughtErrors = "none" }]
+"no-empty" = ["warn", { allowEmptyCatch = true }]

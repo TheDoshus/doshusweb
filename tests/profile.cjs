@@ -267,7 +267,7 @@ async function checkPage(browser, base, route, vp, noJS = false) {
     });
 }
 
-(async () => {
+void (async () => {
     let server, browser;
     try {
         const raw = process.argv[2] || process.env.PROFILE_BASE_URL;

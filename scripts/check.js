@@ -145,6 +145,15 @@ const CHECKS = {
         const err = syntaxError(f);
         return err ? [`${rel(f)}: ${err}`] : [];
     }),
+    // Bun's own linter, its rules in bunfig.toml: an undefined name, a promise whose failure nobody hears, dead code. It
+    // exits non-zero on any finding, on a config it can't read and on a run that finds no files. `--flavor eslint`: without
+    // it an .oxlintrc.json in a folder above this repo replaces our rules (~/.openclaw has one)
+    'lint': () => {
+        const r = spawnSync('bun', ['lint', '--no-script', '--flavor', 'eslint', '--format', 'unix', '--max-warnings', '0'], { cwd: ROOT, encoding: 'utf8' });
+        const out = `${r.stdout ?? ''}${r.stderr ?? r.error.message}`;
+        if (out.includes('Script not found "lint"')) return 'this Bun has no linter (1.5 on does)'; // Firebase Studio's is older
+        return r.status === 0 ? [] : [`bun lint exited ${r.status ?? r.signal}`, ...out.replaceAll(`${ROOT}${path.sep}`, '').split('\n').filter(Boolean)];
+    },
     'json parses': () => byExt('.json').flatMap((f) => {
         try { JSON.parse(fs.readFileSync(f, 'utf8')); return []; } catch (e) { return [`${rel(f)}: ${e.message}`]; }
     }),
@@ -396,16 +405,17 @@ const CHECKS = {
     }
 };
 
-let failed = 0;
 function runAllChecks() {
-    let count = 0;
+    let count = 0, blind = 0;
     for (const [name, run] of Object.entries(CHECKS)) {
         const problems = run();
+        // A check that couldn't look returns why, as a string: never a PASS, and no reason to stop a deploy
+        if (typeof problems === 'string') { blind++; console.log(`UNKNOWN  ${name}: ${problems}`); continue; }
         console.log(`${problems.length ? 'FAIL' : 'PASS'}  ${name}`);
         for (const p of problems) console.log(`      ${p}`);
         if (problems.length) count++;
     }
-    console.log(count ? `\n${count} check(s) failed` : '\nall checks passed');
+    console.log(count ? `\n${count} check(s) failed` : blind ? `\nall checks passed but ${blind} that couldn't run` : '\nall checks passed');
     return count;
 }
 

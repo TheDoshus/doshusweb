@@ -278,7 +278,7 @@ const TESTS = {
     },
     async 'the keyboard moves and resizes'(browser) {
         const { page, errors } = await open(browser);
-        const [x, y, w, h] = await cells(page, 'stack');
+        const [x, , , h] = await cells(page, 'stack');
         await page.focus('#stack .panel-grip');
         await page.keyboard.press('ArrowRight');
         assert.equal((await cells(page, 'stack'))[0], x + 1);
@@ -498,7 +498,7 @@ const TESTS = {
             await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += innerHeight / 2) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); } scrollTo(0, 0); });
             await sleep(800);
             const arrived = await boxes(page);
-            const off = waiting.filter((b, i) => b !== arrived[i] || b.includes('no size')).map((b, i) => `${b} -> ${arrived[waiting.indexOf(b)]}`);
+            const off = waiting.filter((b, i) => b !== arrived[i] || b.includes('no size')).map((b) => `${b} -> ${arrived[waiting.indexOf(b)]}`);
             assert.deepEqual(off, [], `${path}: pictures whose box changes as they arrive: ${JSON.stringify(off)}`);
             await page.context().close();
         }
@@ -991,7 +991,7 @@ const TESTS = {
         assert.deepEqual(await all(), before);
         return errors;
     },
-    async 'with scrollbars that take room (Windows), Fit gives a squeezed panel its content, no more and no less'(browser) {
+    async 'with scrollbars that take room (Windows), Fit gives a squeezed panel its content, no more and no less'() {
         const classic = inEdit(await chromium.launch({ ...LAUNCH, ignoreDefaultArgs: ['--hide-scrollbars'] }));
         try {
             const { page, errors } = await open(classic, WIDE, { path: '/financehub.html' });
@@ -1840,7 +1840,7 @@ const TESTS = {
         const { page, errors } = await open(browser, WIDE, { path: '/' });
         all.push(...errors);
         await center(page, 'finance');
-        const g = await page.locator('#fin-chart > .panel-grab').boundingBox(), cw = await page.evaluate(() => document.querySelector('#finance .board').clientWidth / 24);
+        const cw = await page.evaluate(() => document.querySelector('#finance .board').clientWidth / 24);
         await drag(page, '#fin-chart > .panel-grab', -14 * cw, 0);
         await sleep(400);
         const held = () => page.evaluate(() => { const b = document.querySelector('#finance > .panel-body'); return b.scrollHeight - b.clientHeight; });
@@ -3034,7 +3034,7 @@ const TESTS = {
 
 };
 
-(async () => {
+void (async () => {
     const server = await serve();
     base = `http://127.0.0.1:${server.address().port}`;
     const browser = inEdit(await chromium.launch(LAUNCH));

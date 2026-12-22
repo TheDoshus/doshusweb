@@ -50,6 +50,6 @@ const serve = (port = 0, host = '127.0.0.1') => new Promise((resolve) => { const
 
 if (require.main === module) {
     const [port = 8080, host = '127.0.0.1'] = process.argv.slice(2);
-    serve(+port, host).then(() => console.log(`public/ at http://${host}:${port}`));
+    void serve(+port, host).then(() => console.log(`public/ at http://${host}:${port}`));
 }
 module.exports = { serve };

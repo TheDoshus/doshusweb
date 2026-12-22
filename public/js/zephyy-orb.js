@@ -182,6 +182,7 @@
         if (!absolute && !relative) return null;
         // Inspect the original pathname before URL() can normalize dot segments.
         // Queries and fragments are opaque provider data, not path components.
+        // eslint-disable-next-line no-control-regex -- refused on purpose
         if (absolute && /[@\\\u0000-\u0020]/.test(absolute[1])) return null;
         var rawPath = absolute ? (absolute[2] || '/') : value.split(/[?#]/)[0];
         if (/%(?:2f|5c)/i.test(rawPath)) return null;
@@ -190,6 +191,7 @@
         // Decode only nested path-control escapes. A literal percent in a valid
         // encoded filename must not be fed to decodeURIComponent a second time.
         for (var depth = 0; depth < 5; depth++) {
+            // eslint-disable-next-line no-control-regex -- refused on purpose
             if (/[\\\u0000-\u001f\u007f]/.test(probe) || /(^|\/)\.{1,2}(\/|$)/.test(probe) || /%(?:2f|5c)/i.test(probe)) return null;
             var next = probe.replace(/%(25|2e)/gi, function(_, hex) { return String.fromCharCode(parseInt(hex, 16)); });
             if (next === probe) break;
@@ -210,7 +212,7 @@
         if (trusted && parsed.pathname.startsWith('/assets/memes/')) {
             var filename;
             try { filename = decodeURIComponent(parsed.pathname.slice('/assets/memes/'.length)); } catch (e) { return null; }
-            if (!filename || /[\/\\]/.test(filename)) return null;
+            if (!filename || /[/\\]/.test(filename)) return null;
             var video = /\.(mp4|webm|mov)$/i.test(filename);
             if (!video && !/\.(jpe?g|png|gif|webp)$/i.test(filename)) return null;
             var encoded = encodeURIComponent(filename).replace(/[!'()*]/g, function(ch) { return '%' + ch.charCodeAt(0).toString(16).toUpperCase(); });
@@ -332,7 +334,7 @@
             return null; // Malformed percent-encoding fails closed
         }
         // Strict boundary: single file under /assets/memes/, no traversal, no separators
-        if (!decodedFilename || /[\/\\]/.test(decodedFilename) || decodedFilename.includes('..')) {
+        if (!decodedFilename || /[/\\]/.test(decodedFilename) || decodedFilename.includes('..')) {
             return null;
         }
         return {
@@ -1041,11 +1043,6 @@
     function removeWelcome() {
         var w = document.getElementById('zp-welcome-msg');
         if (w) w.remove();
-    }
-
-    function setWelcomeText(text) {
-        var w = document.getElementById('zp-welcome-msg');
-        if (w) w.textContent = text;
     }
 
     /* Thinking/typing indicator — label defaults to 'thinking' (optimistic,

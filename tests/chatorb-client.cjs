@@ -65,7 +65,7 @@ async function boot({auth = {fails: false}, chatCache = false, blocked = false} 
         classList: {
           add: (c) => { el.className = (el.className ? el.className + ' ' : '') + c; },
           remove: (c) => { el.className = el.className.replace(new RegExp('\\b' + c + '\\b', 'g'), '').trim(); },
-          toggle: (c, force) => {},
+          toggle: () => {},
         },
         querySelector: (sel) => {
           if (sel === '.st-svc-dot') {
@@ -103,7 +103,7 @@ async function boot({auth = {fails: false}, chatCache = false, blocked = false} 
         const part = script.src.match(/firebase-(\w+)-compat/)[1]; // each script brings its own piece
         if (part === 'app') context.firebase = {apps: firebase.apps, initializeApp: firebase.initializeApp};
         else context.firebase[part] = firebase[part];
-        Promise.resolve().then(script.onload);
+        queueMicrotask(script.onload);
       }}},
     localStorage: {getItem: (k) => local.get(k), setItem: (k, v) => local.set(k, v)},
     crypto: {randomUUID: () => 'session_' + (++serial)},
@@ -424,7 +424,7 @@ function buildHarness(sourceCode) {
         children.push(ch);
         ch.parentNode = el;
         if (el === headEl && ch.onload && !manualVendorLoad && win.videojs) {
-          Promise.resolve().then(() => { if (ch.onload && !ch._loaded) { ch._loaded = true; ch.onload(); } });
+          queueMicrotask(() => { if (ch.onload && !ch._loaded) { ch._loaded = true; ch.onload(); } });
         }
         return ch;
       },
@@ -444,7 +444,7 @@ function buildHarness(sourceCode) {
         else children.push(ch);
         ch.parentNode = el;
         if ((el === headEl || el.parentNode === headEl) && ch.onload && !manualVendorLoad && win.videojs) {
-          Promise.resolve().then(() => { if (ch.onload && !ch._loaded) { ch._loaded = true; ch.onload(); } });
+          queueMicrotask(() => { if (ch.onload && !ch._loaded) { ch._loaded = true; ch.onload(); } });
         }
         return ch;
       },
@@ -479,7 +479,7 @@ function buildHarness(sourceCode) {
       }
       if (sel.startsWith('#')) return node.id === sel.slice(1);
       if (sel.startsWith('.')) {
-        const parts = sel.split(/\[|\:/);
+        const parts = sel.split(/\[|:/);
         const cls = parts[0].slice(1);
         if (!node.classList.contains(cls)) return false;
         if (sel.includes('[data-content]')) return node.dataset && node.dataset.content !== undefined;
@@ -533,11 +533,11 @@ function buildHarness(sourceCode) {
 
   const orb = makeEl('zp-orb-demo');
   const panel = makeEl('zp-chat-panel');
-  const closeBtn = makeEl('zp-chat-close');
+  makeEl('zp-chat-close');
   const messagesEl = makeEl('zp-chat-messages');
   const inputEl = makeEl('zp-chat-input', 'input');
   const sendBtn = makeEl('zp-chat-send', 'button');
-  const backdrop = makeEl('zp-chat-backdrop');
+  makeEl('zp-chat-backdrop');
   const welcomeMsg = makeEl('zp-welcome-msg');
   welcomeMsg.className = 'zp-chat-msg zp-chat-msg-bot zp-chat-welcome';
   messagesEl.appendChild(welcomeMsg);
@@ -948,11 +948,10 @@ async function testProposalCards() {
 
   // 2. Integration with Event Harness & UI lifecycle
   let sends = [];
-  let resets = 0;
   h.win.__zpConnect = async () => ({
     sendMessage: async (txt) => { sends.push(txt); },
     loadHistory: async () => ({ exists: () => false }),
-    resetSession: () => { resets++; }
+    resetSession: () => {}
   });
 
   // Open panel via actual click
@@ -1563,7 +1562,7 @@ async function testPolishRegressions() {
   // 3. Normalized suggestion chips (natural language requests) & fabricated visitor message avoidance
   {
     const h = buildHarness(orbSource);
-    const { renderSuggestions, isFabricatedProtocolMessage, isLegacyProtocolSuggestion, normalizeSuggestion } = h.win.__zpTest;
+    const { renderSuggestions, isFabricatedProtocolMessage, normalizeSuggestion } = h.win.__zpTest;
 
     // Normalization transforms legacy/shorthand chips to explicit natural-language requests
     const normAnother = normalizeSuggestion({ label: 'Another', message: '[MEME:random]' });

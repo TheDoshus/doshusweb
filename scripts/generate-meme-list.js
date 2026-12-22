@@ -22,7 +22,7 @@ function deriveMemeData({ dir = memesDir, descFile = descriptionsFile } = {}) {
     try {
         authoredRaw = JSON.parse(fs.readFileSync(descFile, 'utf8'));
     } catch (e) {
-        throw new Error(`Failed parsing ${descFile}: ${e.message}`);
+        throw new Error(`Failed parsing ${descFile}: ${e.message}`, { cause: e });
     }
 
     if (typeof authoredRaw !== 'object' || authoredRaw === null) {

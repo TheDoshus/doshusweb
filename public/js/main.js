@@ -567,7 +567,7 @@ async function loadUniversalMemes() {
             container.replaceChildren(); // Clear any existing content
 
             if (/\.(mp4|webm|avi|wmv|flv|mkv|mov)$/i.test(memeFile)) {
-                renderVideoMeme(container, memeFile);
+                renderVideoMeme(container, memeFile).catch(() => container.replaceChildren(memeUnavailable()));
                 return;
             }
             // Size and fit come from board.css (.panel-media)
