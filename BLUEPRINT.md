@@ -72,7 +72,7 @@ means the `Doshus-Agents-OC` repo (`~/.openclaw` on the rig).
 | `zephyy/status` (`online`, `lastHeartbeat`, `services.*` unit states, `workingOn`) | Read by the widget, profile and status page | Written by OpenClaw `scripts/zephyy/zephyy-status-ping.sh`; chatorb patches `workingOn` | OpenClaw |
 | `zephyy/daily` (daily thought) | Profile renders it and fails closed on anything not marked `publicSafe` | Zephyy's daily-pulse cron (`workspace/templates/cron-prompts/daily-pulse.md`, `rtdb_set`) | Both: producer allowlist plus consumer validation (OpenClaw `workspace/ISSUES.md` BUG-007) |
 | `printmon/themes` | Printmon gallery reads it (`amazon/printmon/js/PrintmonGallery.js`) | chatorb writes each theme generated from chat | OpenClaw |
-| Printmon generator | `public/amazon/printmon/scripts/generate.js` | chatorb **executes** it with node (`DOSHUSWEB_ROOT`, default `~/.openclaw/projects/doshusweb`) | This repo; moving or renaming it breaks theme generation |
+| Printmon generator | `public/amazon/printmon/scripts/generate.js` | chatorb **executes** it with Bun (`DOSHUSWEB_ROOT`, default `~/.openclaw/projects/doshusweb`) | This repo; moving or renaming it breaks theme generation |
 | `zephyy/feedback` | Rules only | chatorb posts visitor feedback | OpenClaw |
 | `config/worklinks` (work pills, email, Slack) | `js/home.js` reads it; degrades to nothing if missing | Edited by Doshus in the Firebase console, no deploy | Doshus |
 | RTDB rules | `database.rules.json` is the source; `firebase deploy --only database` | Firebase console is a mirror | This repo |
