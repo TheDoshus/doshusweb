@@ -9,44 +9,45 @@ Cross-agent conventions for **doshus.net**. Governs how any coding agent — Cla
 
 Doshus's standards for everything an agent or operator builds or changes, in every project:
 code, config, prompts, hooks, docs and UI. They are the standing bar, not requests. "Rule N"
-below means the numbered coding Rules, which say how to meet them.
+means the coding manual's list, which
+says how to meet them; "BN" means a point of the build bar below.
 
 ### The build bar
 
-1. **Futureproof.** Build so the next agent, model, machine or data source plugs in without
-   rewriting: derive, don't copy (Rule 12). Flag drift on version, model, quota or upstream
-   before breaking.
-2. **Modular.** Each part has one clear job and defined interface to swap or back cleanly
-   without touching the rest: _"a generic standard is
-   better than a custom ragdolled one."_ Modular is organized: extend the part shaped like
-   your change before adding another (Rule 18); splitting one job across many small scripts
-   is not modular.
-3. **Lean and optimized.** _"The meanest and leanest code possible. I believe less code is
-   the best code."_ Lean over clever, native features first, fewest moving parts, no
-   bloat in code, prose or reports: report the finding, not the scan (Rule 16).
-   Optimizing never costs a capability: _"I'm not here to lose functionality but improve
-   on it."_
-4. **One source.** Every fact, rule, helper and template has one home; everything else
-   points at it. Where harnesses cannot point, copies are generated from source and checked
-   for drift. Hand-kept copies are allowed only when specialized for an agent, harness or
-   situation, naming what they fork from.
-5. **Portable.** It must survive a teleport: _"I don't wanna boot up on another machine with
-   nothin workin."_ Nothing machine-specific is baked into code or docs: users, homes, paths,
-   ports and hosts come from config or environment, or are derived (Rule 4). Build generic
-   enough to share, layering specifics on top.
-6. **Continuous.** When you learn or land something, update the memory, daily log, doc,
-   handoff or board it changes right then, not at the end. Saying you will is not doing it.
-7. **oklch() colors only.** Every color value: CSS, tokens, inline styles, SVG `fill` and
-   `stroke`, generated colors, palettes, design specs, and prompts for any tool that produces colors. No hex,
-   rgb/rgba or hsl wherever oklch is available; vendor examples are references, not exceptions.
-8. **Smart value first.** Multi-path tasks (models, search, scraping, APIs, services) run the
-   best free option first, then next best, and paid only as last resort. The order lives in
-   routing config, not just prose: docs saying free-first over paid configs are how searches
-   ran paid for months.
-9. **Symmetric.** _"Having similar things built symmetrically... keeps operations clean and
-   smoov"_ (2026-10-18). Like parts (agents, crew backends, gateways, crons, checkers) share
-   one shape and capabilities; choose per use when each is on. Differences must be justified
-   beside them or fixed at boundaries (sandbox, hook, config), not by withholding tools.
+- **B1. Futureproof.** Build so the next agent, model, machine or data source plugs in without
+  rewriting: derive, don't copy (Rule 12). Flag drift on version, model, quota or upstream
+  before breaking.
+- **B2. Modular.** Each part has one clear job and defined interface to swap or back cleanly
+  without touching the rest: _"a generic standard is
+  better than a custom ragdolled one."_ Modular is organized: extend the part shaped like
+  your change before adding another (Rule 18); splitting one job across many small scripts
+  is not modular.
+- **B3. Lean and optimized.** _"The meanest and leanest code possible. I believe less code is
+  the best code."_ Lean over clever, native features first, fewest moving parts, no
+  bloat in code, prose or reports: report the finding, not the scan (Rule 16).
+  Optimizing never costs a capability: _"I'm not here to lose functionality but improve
+  on it."_
+- **B4. One source.** Every fact, rule, helper and template has one home; everything else
+  points at it. Where harnesses cannot point, copies are generated from source and checked
+  for drift. Hand-kept copies are allowed only when specialized for an agent, harness or
+  situation, naming what they fork from.
+- **B5. Portable.** It must survive a teleport: _"I don't wanna boot up on another machine with
+  nothin workin."_ Nothing machine-specific is baked into code or docs: users, homes, paths,
+  ports and hosts come from config or environment, or are derived (Rule 4). Build generic
+  enough to share, layering specifics on top.
+- **B6. Continuous.** When you learn or land something, update the memory, daily log, doc,
+  handoff or board it changes right then, not at the end. Saying you will is not doing it.
+- **B7. oklch() colors only.** Every color value: CSS, tokens, inline styles, SVG `fill` and
+  `stroke`, generated colors, palettes, design specs, and prompts for any tool that produces colors. No hex,
+  rgb/rgba or hsl wherever oklch is available; vendor examples are references, not exceptions.
+- **B8. Smart value first.** Multi-path tasks (models, search, scraping, APIs, services) run the
+  best free option first, then next best, and paid only as last resort. The order lives in
+  routing config, not just prose: docs saying free-first over paid configs are how searches
+  ran paid for months.
+- **B9. Symmetric.** _"Having similar things built symmetrically... keeps operations clean and
+  smoov"_ (2026-10-18). Like parts (agents, crew backends, gateways, crons, checkers) share
+  one shape and capabilities; choose per use when each is on. Differences must be justified
+  beside them or fixed at boundaries (sandbox, hook, config), not by withholding tools.
 
 ### How the work gets done
 
@@ -54,14 +55,16 @@ below means the numbered coding Rules, which say how to meet them.
   question costs one message; a wrong guess costs the build and his trust. Number questions,
   put recommended answers under each, and word so "yes" accepts; questions depending on open
   ones wait.
-- **Verify, don't assert.** Quote proving output. A check that ran is not a check that found
-  anything (Rule 15); one that could not look reports UNKNOWN, never clean. Size checks to
-  the blast radius: no unrequested repo sweeps for local edits; wider audits only when
-  real dependencies or Doshus call for it.
+- **Verify, don't assert** (Rule 2). Run the narrowest real check and quote its output; if none can
+  run, say why and give Doshus the command. A check that ran is not a check that found anything
+  (Rule 15); one that could not look reports UNKNOWN, never clean. Size checks to the blast
+  radius: no unrequested repo sweeps for local edits; wider audits only when real dependencies or
+  Doshus call for it.
 - **A fix is proven when you have watched it fix the case.** _"How you gonna claim it's the
   fix if ya haven't seen it fix the issue yet?"_ (2026-11-06). Run reported cases through real
   entry points before and after, including unrun served configs; tests on mocked layers are
-  supporting evidence, not proof. Data changes must prove prior written data still loads.
+  supporting evidence, not proof. Data changes must prove prior written data still loads. Before
+  you fix a fault that comes and goes, set its wait by Rule 21; it is fixed once that trial passes.
 - **Read anything public as a stranger before it goes out.** _"No one is just gonna know what
   you're talking about. Especially if it happened in this house"_ (2026-11-06). PRs, comments,
   issues or posts that outsiders will read must say what is reported, whose work it is and
@@ -99,7 +102,9 @@ below means the numbered coding Rules, which say how to meet them.
 - **Two sets of eyes, preferably two models.** Every change gets an independent review by a
   reviewer following the reviewing standard.
   Use a different model where a free lane is available; every finding is fixed or answered. A reviewer
-  he names is part of done, and commands Doshus runs as root are reviewed before he gets them. Short on review
+  he names is part of done, and commands Doshus runs as root are reviewed before he gets them. Someone
+  who didn't write it walks a plan of live steps before use, and a recovery plan before the bad day
+  (Rule 19). Short on review
   quota, routine work lands review owed;
   sharp edges wait. Timing and verdicts: Rule 7 § E.
 
@@ -110,7 +115,7 @@ decisions. Leave it clean and organized; before stopping, ask what you left behi
 
 ## Hard rules
 
-- **oklch only** (build bar 7) — here black is `oklch(var(--space-oled))`, white is `oklch(var(--star-white))`.
+- **oklch only** (B7) — here black is `oklch(var(--space-oled))`, white is `oklch(var(--star-white))`.
 - **Use the token system** in `public/css/shared.css`:
   - Tier 1 primitives hold raw `L C H` triples (e.g. `--brand-purple: 55% 0.28 290`) — always consumed as `oklch(var(--token))` or `oklch(var(--token) / alpha)`.
   - Tier 2 semantic tokens: `--accent-finance`, `--accent-crypto`, `--accent-taxes`, `--accent-invest`, `--accent-networth`, `--accent-lounge`, `--accent-amzn`, `--accent-myth`, `--accent-discord`. `--text-main` / `--text-muted` are **full colors** — use as `var(--text-muted)`, never re-wrapped in `oklch()`.
