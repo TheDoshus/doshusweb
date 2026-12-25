@@ -89,12 +89,6 @@
     padding: 10px;
 }
 
-.zp-hero .subtitle {
-    cursor: pointer;
-    transition: all 0.3s ease;
-    position: relative;
-}
-
 /* ── Pill badges (skills, tools) ── */
 
 .zp-pills {
@@ -112,7 +106,8 @@
     background: oklch(var(--brand-teal) / 0.06);
     border: 1px solid oklch(var(--brand-teal) / 0.12);
     color: oklch(var(--brand-teal));
-    transition: all 0.2s ease;
+    transition: 0.2s ease;
+    transition-property: background-color, border-color;
 }
 
 .zp-pill:hover {
@@ -169,7 +164,8 @@
     font-family: var(--font-mono);
     border: 1px solid oklch(var(--brand-teal) / 0.2);
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: 0.2s ease;
+    transition-property: background-color, border-color, color;
 }
 
 .zp-mood-btn:hover {
@@ -1476,7 +1472,7 @@ body.zp-motion-throttled .zp-hero-bg::before {
     position: relative;
     background: linear-gradient(135deg, oklch(25% 0.18 195 / 0.1) 0%, oklch(28% 0.3 335 / 0.08) 50%, oklch(22% 0.2 220 / 0.1) 100%);
     border: 1px solid oklch(78% 0.23 185 / 0.15);
-    transition: all 0.3s ease;
+    transition: border-color 0.3s ease;
 }
 
 .zp-daily-card.loaded {

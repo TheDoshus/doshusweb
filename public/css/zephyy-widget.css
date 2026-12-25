@@ -25,7 +25,8 @@
     font-family: var(--font-mono);
     font-size: clamp(0.7rem, 1.8vw, 0.8rem);
     color: var(--text-main);
-    transition: all 0.3s ease;
+    transition: 0.3s ease;
+    transition-property: border-color, box-shadow, transform;
     cursor: pointer;
     user-select: none;
     text-decoration: none;

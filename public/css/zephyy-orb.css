@@ -129,7 +129,8 @@
     border: 1px solid oklch(var(--brand-teal) / 0.2);
     color: oklch(var(--brand-teal));
     letter-spacing: 0.3px;
-    transition: all 0.3s ease;
+    transition: 0.3s ease;
+    transition-property: background-color, border-color, color;
     white-space: nowrap;
 }
 
@@ -137,6 +138,28 @@
     background: oklch(50% 0.05 80 / 0.15);
     border-color: oklch(50% 0.05 80 / 0.3);
     color: oklch(70% 0.08 80);
+}
+
+/* One keyboard focus ring for the orb and everything in its chat. Full strength: where the embed recolors the teal, 0.7
+   of it is under 3:1 */
+#zp-orb-demo:focus-visible,
+#zp-chat-panel :focus-visible {
+    outline: 2px solid oklch(var(--brand-teal));
+    outline-offset: 2px;
+}
+/* On the edge itself: the field's own border, and where what lies outside is cut off: the message list, a video's controls */
+#zp-chat-panel :is(input, .zp-chat-messages, .video-js button):focus-visible {
+    outline-offset: -2px;
+}
+
+/* What a chat control animates; the ring is not in it, so it is there at once */
+.zp-chat-close,
+.zp-chat-refresh,
+.zp-starter-chip,
+.zp-proposal-btn,
+.zp-suggestion-chip {
+    transition: 0.15s ease;
+    transition-property: background-color, border-color, color, opacity, transform;
 }
 
 .zp-chat-close {
@@ -147,7 +170,6 @@
     cursor: pointer;
     padding: 4px 8px;
     border-radius: 6px;
-    transition: all 0.15s ease;
 }
 
 .zp-chat-refresh {
@@ -158,7 +180,6 @@
     cursor: pointer;
     padding: 4px 8px;
     border-radius: 6px;
-    transition: all 0.15s ease;
     position: absolute;
     left: 12px;
     top: 50%;
@@ -274,18 +295,7 @@
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
     color: var(--text-main);
-    font-size: 0.85rem;
-    outline: none;
-    transition:
-        border-color 0.2s ease,
-        box-shadow 0.2s ease;
-}
-
-.zp-chat-input-area input:focus {
-    border-color: oklch(var(--brand-teal) / 0.5);
-    box-shadow:
-        0 0 0 3px oklch(var(--brand-teal) / 0.1),
-        0 0 20px oklch(var(--brand-purple) / 0.1);
+    font: 400 0.85rem/1.2 var(--font-body, system-ui);
 }
 
 .zp-chat-input-area input::placeholder {
@@ -303,7 +313,6 @@
     font-size: 0.85rem;
     cursor: pointer;
     box-shadow: 0 2px 12px oklch(var(--brand-teal) / 0.25);
-    transition: all 0.18s ease;
     white-space: nowrap;
 }
 
@@ -326,9 +335,7 @@
 }
 
 /* ── Conversation starters ── */
-#zp-starters-row,
-#zp-quick-reply-row,
-#zp-name-input-row {
+#zp-starters-row {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
@@ -337,29 +344,8 @@
     border: none;
     box-shadow: none;
 }
-#zp-name-input-row {
-    align-items: center;
-}
-#zp-name-input-row input {
-    flex: 1;
-    padding: 8px 12px;
-    border-radius: 8px;
-    border: 1px solid oklch(var(--brand-teal) / 0.3);
-    background: oklch(15% 0.03 260 / 0.8);
-    color: var(--text-main);
-    font-size: 0.85rem;
-    outline: none;
-}
-#zp-name-input-row .zp-qr-btn {
-    padding: 8px 16px;
-    border-radius: 8px;
-    border: 1px solid oklch(var(--brand-teal) / 0.4);
-    background: oklch(var(--brand-teal) / 0.15);
-    font-size: 0.85rem;
-}
 
-.zp-starter-chip,
-.zp-qr-btn {
+.zp-starter-chip {
     display: inline-flex;
     align-items: center;
     padding: 7px 13px;
@@ -370,25 +356,17 @@
     font-size: 0.8rem;
     font-family: inherit;
     cursor: pointer;
-    transition: all 0.15s ease;
     white-space: nowrap;
     user-select: none;
     -webkit-user-select: none;
 }
-.zp-starter-chip:hover,
-.zp-qr-btn:hover {
+.zp-starter-chip:hover {
     background: oklch(var(--brand-teal) / 0.2);
     border-color: oklch(var(--brand-teal) / 0.55);
     transform: translateY(-1px);
 }
-.zp-starter-chip:active,
-.zp-qr-btn:active {
+.zp-starter-chip:active {
     transform: scale(0.97);
-}
-.zp-starter-chip:focus-visible,
-.zp-qr-btn:focus-visible {
-    outline: 2px solid oklch(var(--brand-teal) / 0.7);
-    outline-offset: 2px;
 }
 /* ── Chat image lightbox ── */
 .zp-chat-img-card {
@@ -410,7 +388,6 @@
     max-height: 320px;
     border-radius: 8px;
     background: oklch(var(--space-oled) / 0.55);
-    outline: none;
 }
 .zp-chat-video-card .video-js {
     width: 100%;
@@ -631,15 +608,8 @@
     border-radius: 8px;
     font: 500 0.74rem/1.2 var(--font-body, system-ui);
     cursor: pointer;
-    transition: all 0.15s ease;
     white-space: nowrap;
-    outline: none;
     border: 1px solid transparent;
-}
-
-.zp-proposal-btn:focus-visible {
-    outline: 2px solid oklch(var(--brand-teal) / 0.7);
-    outline-offset: 2px;
 }
 
 .zp-proposal-confirm {
@@ -707,20 +677,13 @@
     color: var(--text-main);
     font: 500 0.74rem/1.2 var(--font-body, system-ui);
     cursor: pointer;
-    transition: all 0.15s ease;
     white-space: nowrap;
-    outline: none;
 }
 
 .zp-suggestion-chip:hover:not(:disabled) {
     background: oklch(var(--brand-teal) / 0.22);
     border-color: oklch(var(--brand-teal) / 0.6);
     transform: translateY(-1px);
-}
-
-.zp-suggestion-chip:focus-visible {
-    outline: 2px solid oklch(var(--brand-teal) / 0.7);
-    outline-offset: 2px;
 }
 
 .zp-suggestion-chip:active:not(:disabled) {
@@ -810,13 +773,6 @@ body.zp-motion-throttled .zp-chat-panel::before {
 .zp-tick.zp-failed {
     color: oklch(65% 0.24 25);
     opacity: 1;
-}
-
-/* Keyboard focus ring for the orb (now tabbable) */
-#zp-orb-demo:focus-visible {
-    outline: 2px solid oklch(var(--brand-teal) / 0.7);
-    outline-offset: 4px;
-    border-radius: 50%;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -983,10 +939,6 @@ body.zp-motion-throttled .whorl-center {
 .zp-chat-name-link:hover .zp-chat-name,
 .zp-chat-name-link:focus-visible .zp-chat-name {
     filter: brightness(1.35) drop-shadow(0 0 6px oklch(var(--brand-teal) / 0.5));
-}
-.zp-chat-name-link:focus-visible {
-    outline: 2px solid oklch(var(--brand-teal) / 0.6);
-    outline-offset: 2px;
 }
 
 /* ── Refresh two-tap confirm state ── */

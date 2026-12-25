@@ -73,7 +73,7 @@
     border-radius: 16px;
     padding: 2rem;
     margin-bottom: 1.5rem;
-    transition: all 0.3s ease;
+    transition: border-color 0.3s ease;
 }
 
 .zp-card:hover {
@@ -119,11 +119,9 @@
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: all 0.3s ease;
     z-index: 100;
     animation: orb-float 3s ease-in-out infinite;
     -webkit-tap-highlight-color: transparent;
-    outline: none;
     touch-action: manipulation;
     -webkit-user-select: none;
     user-select: none;
@@ -184,7 +182,8 @@ body.zp-motion-throttled .zp-orb-demo {
     white-space: nowrap;
     opacity: 0;
     transform: translateX(10px);
-    transition: all 0.2s ease;
+    transition: 0.2s ease;
+    transition-property: opacity, transform;
     pointer-events: none;
 }
 

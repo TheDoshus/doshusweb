@@ -1121,14 +1121,9 @@
         if (el) el.remove();
     }
 
-    /* Remove starter chips & quick-reply elements from DOM */
     function removeStarters() {
         var r = document.getElementById('zp-starters-row');
         if (r) r.remove();
-        var qr = document.getElementById('zp-quick-reply-row');
-        if (qr) qr.remove();
-        var nr = document.getElementById('zp-name-input-row');
-        if (nr) nr.remove();
     }
 
     /* ================================================
