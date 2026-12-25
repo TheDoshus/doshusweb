@@ -709,6 +709,9 @@ function buildHarness(sourceCode) {
         videoDisposeCount++;
         if (this.listeners.dispose) this.listeners.dispose.forEach((fn) => fn());
     };
+    MockVideoPlayer.prototype.el = function () {
+        return this.videoEl;
+    };
     MockVideoPlayer.prototype.isDisposed = function () {
         return this._disposed;
     };
@@ -800,6 +803,11 @@ function buildHarness(sourceCode) {
                 activeObservers.push({ target, options, callback });
             };
             this.disconnect = () => {};
+        },
+        // Nothing grows here, since nothing has a size: tests/chat.cjs is the chat with a layout
+        ResizeObserver: class {
+            observe() {}
+            disconnect() {}
         },
     };
 

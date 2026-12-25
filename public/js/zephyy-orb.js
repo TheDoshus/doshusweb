@@ -143,9 +143,26 @@
      * 2. DOM HELPERS
      * ================================================ */
 
-    function scrollToBottom() {
+    /* The list stays at its end as lines come and go and as one grows (a picture or clip has its height only once it is
+       loaded). Only a visitor moves it up: then it waits until it is back at its end or a new message comes */
+    var following = true,
+        lastTop = 0;
+
+    function follow() {
+        if (!following) return;
         messagesEl.scrollTop = messagesEl.scrollHeight;
+        lastTop = messagesEl.scrollTop;
     }
+    messagesEl.addEventListener('scroll', function () {
+        var top = messagesEl.scrollTop;
+        if (top < lastTop) following = false;
+        // 24: Safari counts the slide of a new message (zp-msg-in) and moves the list back by it, some 10 px
+        if (top + messagesEl.clientHeight > messagesEl.scrollHeight - 24) following = true;
+        lastTop = top;
+    });
+    new MutationObserver(follow).observe(messagesEl, { childList: true });
+    new ResizeObserver(follow).observe(messagesEl);
+    var growing = new ResizeObserver(follow); // the messages
 
     function togglePanel() {
         isOpen = !isOpen;
@@ -472,11 +489,19 @@
                 if (!videoEl.isConnected) return;
                 if (!window.attachVideoJsPlayer) return;
 
-                var p = window.attachVideoJsPlayer(videoEl, { controls: true, preload: 'metadata', playsinline: true, responsive: true, fluid: true });
+                var p = window.attachVideoJsPlayer(videoEl, {
+                    controls: true,
+                    preload: 'metadata',
+                    playsinline: true,
+                    responsive: true,
+                    fluid: false, // the clip gives the size (zephyy-orb.css), not the card: that one shrinks to its caption
+                    experimentalSvgIcons: true, // the player's icon font is not on the site
+                });
 
                 p.then(function (player) {
                     if (!player) return;
-                    if (sessionEpoch !== epochAtInit || !videoEl.isConnected) {
+                    // The player's own element: on an iPhone the player has replaced videoEl with a copy
+                    if (sessionEpoch !== epochAtInit || !player.el().isConnected) {
                         if (typeof player.dispose === 'function' && !player.isDisposed()) player.dispose();
                         return;
                     }
@@ -507,6 +532,7 @@
             } catch (e) {}
         });
         activeChatPlayers.clear();
+        growing.disconnect(); // Firefox keeps a removed message as long as it is watched
     }
 
     /* ── Action proposals & suggestions lifecycle & state manager ── */
@@ -923,9 +949,10 @@
             div.appendChild(time);
         }
         messagesEl.appendChild(div);
+        growing.observe(div);
         initChatVideoPlayers(div);
         resolveStashCaptions(div);
-        scrollToBottom();
+        following = true;
         return div;
     }
 
@@ -1113,7 +1140,6 @@
             (label || 'thinking') +
             '</span><span class="zp-dot">.</span><span class="zp-dot">.</span><span class="zp-dot">.</span></span>';
         messagesEl.appendChild(div);
-        scrollToBottom();
     }
 
     function removeThinkingBubble() {
@@ -1186,7 +1212,6 @@
         });
 
         messagesEl.appendChild(row);
-        scrollToBottom();
     }
 
     function sendText(text) {
@@ -1315,7 +1340,6 @@
                     statusNote.textContent = '💭 Taking a bit — Zephyy runs on free models from a personal laptop. If this persists, she might be offline.';
                     statusNote.id = 'zp-slow-note';
                     messagesEl.appendChild(statusNote);
-                    scrollToBottom();
                 }
             }, 20000);
             window.__zpSlowTimeout = slowTimeout;

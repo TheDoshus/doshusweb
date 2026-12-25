@@ -204,7 +204,6 @@
     gap: 8px;
     min-height: 200px;
     max-height: 420px;
-    scroll-behavior: smooth;
 }
 
 .zp-chat-msg {
@@ -373,33 +372,31 @@
     margin: 0.55rem 0 0.35rem;
     max-width: min(100%, 420px);
 }
-.zp-chat-img {
+.zp-chat-img,
+video.zp-chat-video,
+.zp-chat-video.video-js:not(.vjs-fullscreen:not(.vjs-ios-native-fs)) .vjs-tech {
     display: block;
+    position: static;
+    width: auto;
+    height: auto;
     max-width: 100%;
     max-height: 300px;
     border-radius: 8px;
+}
+.zp-chat-img {
     object-fit: contain;
     cursor: pointer;
 }
+/* The clip gives the player its size, as a picture does its card; an iPhone shows it full screen by itself, and the
+   player keeps its place in the chat meanwhile (vjs-ios-native-fs) */
 .zp-chat-video {
-    display: block;
-    width: 100%;
-    max-width: 100%;
-    max-height: 320px;
-    border-radius: 8px;
-    background: oklch(var(--space-oled) / 0.55);
-}
-.zp-chat-video-card .video-js {
-    width: 100%;
-    max-width: 100%;
-    border-radius: 8px;
     overflow: hidden;
     background: oklch(var(--space-oled) / 0.55);
 }
-.zp-chat-video-card .video-js .vjs-tech {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
+.zp-chat-video.video-js {
+    display: block;
+    width: fit-content;
+    height: auto;
     border-radius: 8px;
 }
 .zp-chat-video-card .video-js .vjs-control-bar {
@@ -409,6 +406,7 @@
 .zp-chat-video-card .video-js .vjs-big-play-button {
     top: 50%;
     left: 50%;
+    margin: 0;
     transform: translate(-50%, -50%);
     border-color: oklch(var(--star-white) / 0.4);
     background-color: oklch(var(--space-oled) / 0.75);
