@@ -793,18 +793,14 @@ body.zp-motion-throttled .zp-chat-panel::before {
         transform: scale(0.9);
     }
 
-    /* Chat: each message eases in as it lands */
+    /* Chat: each message fades in as it lands. No slide: Safari moves the list by it, and once a line has moved by a
+       transform, Chromium and Firefox no longer hold a reader's place when a picture above gets its size */
     .zp-chat-msg {
         animation: zp-msg-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
     }
     @keyframes zp-msg-in {
         from {
             opacity: 0;
-            transform: translateY(8px) scale(0.985);
-        }
-        to {
-            opacity: 1;
-            transform: translateY(0) scale(1);
         }
     }
 }

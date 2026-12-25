@@ -79,16 +79,14 @@ const sized = (page, n) =>
     );
 // How far the list is from its end
 const fromEnd = (page) => chat(page).evaluate((l) => Math.round(l.scrollHeight - l.clientHeight - l.scrollTop) + 0); // -0 is 0
-// Three looks: one can fall between something growing and the frame that answers it. Safari moves the list back by the
-// slide of a message (zephyy-orb.js), the others leave it alone
-const slack = engine === 'webkit' ? 24 : 2;
-const atEnd = async (page, what, within = slack) => {
+// Three looks: one can fall between something growing and the frame that answers it
+const atEnd = async (page, what) => {
     let left;
-    for (let n = 0; n < 3 && !(left < within); n++) {
+    for (let n = 0; n < 3 && !(left < 2); n++) {
         await settled(page);
         left = await fromEnd(page);
     }
-    assert.ok(left < within, `${what}: ${left} px from the end`);
+    assert.ok(left < 2, `${what}: ${left} px from the end`);
 };
 // Moved by hand until it is where `there` says and the page has heard of it; again if a busy machine loses the turn of a wheel
 const up = (left) => left > 24;
@@ -319,6 +317,19 @@ const TESTS = {
         assert.deepEqual(errors, []);
     },
 
+    'a visitor who reads further up still reads the same line when something above it gets its size': async (browser) => {
+        const { page, errors } = await open(browser);
+        for (let i = 0; i < 14; i++) await say(page, `Line ${i}: a chat that has gone on for a while, long enough to scroll.`);
+        await atEnd(page, 'fourteen lines');
+        await move(page, () => page.mouse.wheel(0, -200), up);
+        const read = () => chat(page).evaluate((l) => Math.round([...l.children].find((m) => m.textContent.includes('Line 8')).getBoundingClientRect().top));
+        const at = await read();
+        await chat(page).evaluate((l) => ([...l.children].find((m) => m.textContent.includes('Line 0')).style.minHeight = '900px'));
+        await frames(page);
+        assert.equal(await read(), at, 'the browser holds the place');
+        assert.deepEqual(errors, []);
+    },
+
     'a chat with pictures and clips in its history opens at its newest line': async (browser) => {
         const meme = (file) => `Here you go ![meme](/assets/memes/${file})`;
         // The picture last: one far above is not fetched before it comes near (loading="lazy")
@@ -328,7 +339,7 @@ const TESTS = {
             await sized(page, 3);
             await atEnd(page, `files after ${wait} ms`);
             await chat(page).evaluate((l) => (l.lastElementChild.style.minHeight = '200px'));
-            await atEnd(page, `files after ${wait} ms, and the last line grows`, 2);
+            await atEnd(page, `files after ${wait} ms, and the last line grows`);
             // Read a little, closed and opened again: emptied, painted anew, and the files come at once
             await move(page, () => page.mouse.wheel(0, -200), up);
             await page.evaluate(() => {

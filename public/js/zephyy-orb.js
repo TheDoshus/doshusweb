@@ -156,7 +156,7 @@
     messagesEl.addEventListener('scroll', function () {
         var top = messagesEl.scrollTop;
         if (top < lastTop) following = false;
-        // 24: Safari counts the slide of a new message (zp-msg-in) and moves the list back by it, some 10 px
+        // 24: as near as a hand brings it
         if (top + messagesEl.clientHeight > messagesEl.scrollHeight - 24) following = true;
         lastTop = top;
     });
