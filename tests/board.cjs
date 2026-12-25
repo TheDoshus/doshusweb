@@ -8,6 +8,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { isDeepStrictEqual } = require('node:util');
 const { chromium } = require('playwright');
 const { serve } = require('../scripts/serve.js'); // public/ at the addresses Firebase gives it
 
@@ -109,8 +110,17 @@ const steady = async (page) => {
     }
     throw new Error('the boards never held still for 400ms within 4s');
 };
+// Look until it says what it should four times in a row, for 5s: what comes in its own time takes longer on a busy machine.
+// After that the first look that is wrong comes back
+const becomes = async (look, want) => {
+    for (let held = 0, end = Date.now() + 5000; ; await sleep(50)) {
+        const got = await look();
+        held = isDeepStrictEqual(got, want) ? held + 1 : 0;
+        if (held === 4 || (!held && Date.now() > end)) return got;
+    }
+};
 const center = async (page, id) => {
-    await page.evaluate((id) => document.getElementById(id).scrollIntoView({ block: 'center' }), id);
+    await page.evaluate((id) => document.getElementById(id).scrollIntoView({ block: 'center', behavior: 'instant' }), id);
     await sleep(150);
 };
 // Made shorter than what it holds by the keyboard, as a visitor would, so its body scrolls inside
@@ -197,18 +207,20 @@ const TESTS = {
             await sleep(100);
             moved = y0 - (await page.evaluate(() => scrollY));
         }
-        // The pace, timed in the page between two samples once it's running (a clock started out here
-        // misses whatever scrolled before it, so a busy machine read fast)
-        const sample = () => page.evaluate(() => [scrollY, performance.now()]);
-        const [s1, t1] = await sample();
-        await sleep(300);
-        const [s2, t2] = await sample();
-        assert.ok(s2 > 0, 'reached the top while timing the pace');
-        const rate = (s1 - s2) / (t2 - t1);
+        // The pace over five frames once it's running: the nearer the edge the faster, 1.2 px/ms at most, and the page counts 50 ms
+        // a frame at most, so a busy machine scrolls slower. By time, so nowhere near a pixel a frame; one step (60px) more is in
+        // how these frames are taken
+        const [way, paid, left] = await page.evaluate(async () => {
+            const frame = () => new Promise((r) => requestAnimationFrame((now) => r([scrollY, now])));
+            const seen = [await frame()];
+            while (seen.length < 6) seen.push(await frame());
+            const paid = seen.slice(1).reduce((ms, [, now], i) => ms + Math.min(now - seen[i][1], 50), 0);
+            return [seen[0][0] - seen[5][0], paid, seen[5][0]];
+        });
         await page.mouse.up();
+        assert.ok(left > 0, 'reached the top while timing the pace');
         assert.ok(moved > 100, `scrolled only ${moved}px up in 3s of resting`);
-        // Paced by time, not frames: under the 1.2 px/ms cap, and nowhere near a pixel a frame
-        assert.ok(rate < 1.3 && rate > 0.15, `${rate.toFixed(2)} px/ms`);
+        assert.ok(way > 0.15 * paid && way <= 1.2 * paid + 60, `${way} px in five frames worth ${paid} ms`);
         return errors;
     },
     async 'two fingers run one gesture'(browser) {
@@ -722,25 +734,25 @@ const TESTS = {
                 await new Promise((r) => setTimeout(r, 80));
             }
         });
-        await sleep(600);
-        const unswiped = await page.evaluate(
-            () =>
-                [...document.querySelectorAll('.board img')]
-                    .filter((i) => !(i.complete && i.naturalWidth))
-                    .filter((i) => {
-                        const c = i.closest('.card-scroll-container')?.getBoundingClientRect(),
-                            r = i.getBoundingClientRect();
-                        return !c || (r.left < c.right && r.right > c.left);
-                    }).length,
-        );
+        const inView = () =>
+            page.evaluate(
+                () =>
+                    [...document.querySelectorAll('.board img')]
+                        .filter((i) => !(i.complete && i.naturalWidth))
+                        .filter((i) => {
+                            const c = i.closest('.card-scroll-container')?.getBoundingClientRect(),
+                                r = i.getBoundingClientRect();
+                            return !c || (r.left < c.right && r.right > c.left);
+                        }).length,
+            );
+        const unswiped = await becomes(inView, 0);
         await page.evaluate(() => {
             const c = document.querySelector('.card-scroll-container');
             c.scrollIntoView({ block: 'center' });
             c.scrollLeft = c.scrollWidth;
         });
-        await sleep(800);
         assert.deepEqual(
-            [first > 0, unswiped, await waiting()],
+            [first > 0, unswiped, await becomes(waiting, [])],
             [true, 0, []],
             `home's board pictures: [some waited at first (${first}), any in view still waiting once scrolled, any waiting once the carousel is swiped]`,
         );
@@ -1177,18 +1189,18 @@ const TESTS = {
             (url) => !url.href.startsWith(base),
             (r) => r.abort(),
         );
-        await ctx.route('**/js/finance.js', async (r) => {
-            await sleep(900);
-            r.continue();
-        }); // a slow second script
+        let looked;
+        const slow = new Promise((r) => (looked = r));
+        await ctx.route('**/js/finance.js', (r) => slow.then(() => r.continue())); // a slow second script: it comes once the test has looked
         const page = await ctx.newPage();
         page.goto(base + '/financehub.html').catch(() => {});
         await page.waitForSelector('.board-bar', { state: 'attached' });
         await sleep(300);
-        assert.equal(await page.evaluate(() => [...document.querySelectorAll('.board-bar')].filter((b) => b.checkVisibility()).length), 0);
+        const bars = () => page.evaluate(() => [...document.querySelectorAll('.board-bar')].filter((b) => b.checkVisibility()).length);
+        assert.equal(await bars(), 0);
+        looked();
         await page.waitForLoadState('load');
-        await sleep(300);
-        assert.equal(await page.evaluate(() => [...document.querySelectorAll('.board-bar')].filter((b) => b.checkVisibility()).length), 1);
+        assert.equal(await becomes(bars, 1), 1);
         return [];
     },
     async 'Finance Hub: no link button cuts its label at the edge'(browser) {
@@ -2428,7 +2440,7 @@ const TESTS = {
         );
         // A block carried stays under the pointer, the page scrolled under it too; dropped lower, the panel grows to hold it
         const g = await page.locator('#A > .panel-grab').boundingBox(),
-            x = g.x + 20,
+            x = g.x + g.width - 20, // the tools sit at its left end
             y = g.y + g.height / 2;
         const a0 = await page.locator('#A').boundingBox();
         await page.mouse.move(x, y);
@@ -2483,7 +2495,7 @@ const TESTS = {
         });
         {
             const g = await page.locator('#A > .panel-grab').boundingBox(),
-                x = g.x + 20,
+                x = g.x + g.width - 20,
                 y = g.y + g.height / 2,
                 a0 = await page.locator('#A').boundingBox();
             await page.mouse.move(x, y);
@@ -4329,44 +4341,34 @@ const TESTS = {
             );
         const before = await read();
         await page.evaluate(() => document.querySelector('.filter-btn[data-category="fun"]').click());
-        await sleep(400);
         // Every box where it was (no hole, nothing moved up), Fun bright and the rest faded
-        assert.deepEqual(
-            await read(),
-            before.map((b) => b.replace(/ 1\.0$/, b.startsWith('fun ') ? ' 1.0' : ' 0.3')),
-        );
+        const faded = before.map((b) => b.replace(/ 1\.0$/, b.startsWith('fun ') ? ' 1.0' : ' 0.3'));
+        assert.deepEqual(await becomes(read, faded), faded);
         assert.equal(await pressed(), 'fun');
         await center(page, 'sites-stats');
         await page.hover('#sites-stats .category-header');
-        await sleep(400);
-        assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('sites-stats')).opacity), '1', 'a faded box pointed at stays faded');
+        const opacity = (id) => page.evaluate((id) => getComputedStyle(document.getElementById(id)).opacity, id);
+        assert.equal(await becomes(() => opacity('sites-stats'), '1'), '1', 'a faded box pointed at stays faded');
         await page.mouse.move(0, 0);
+        assert.deepEqual(await becomes(read, faded), faded, 'left: faded again');
         // Reached by the keyboard, or carried, it comes up too
         await page.focus('#sites-weird .site-link');
         await page.keyboard.press('Tab');
-        await sleep(400);
-        assert.equal(
-            await page.evaluate(() =>
-                [document.activeElement.closest('.category-box')?.id, getComputedStyle(document.getElementById('sites-weird')).opacity].join(),
-            ),
-            'sites-weird,1',
-            'a faded box with keyboard focus in it',
-        );
+        assert.equal(await becomes(() => opacity('sites-weird'), '1'), '1', 'a faded box with keyboard focus in it');
+        assert.equal(await page.evaluate(() => document.activeElement.closest('.category-box')?.id), 'sites-weird');
         await page.evaluate(() => document.activeElement.blur());
         await center(page, 'sites-archives');
         const head = await page.locator('#sites-archives .panel-head').boundingBox();
         await page.mouse.move(head.x + 40, head.y + 20);
         await page.mouse.down();
         await page.mouse.move(head.x + 60, head.y + 30, { steps: 3 });
-        await frames(page);
-        assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('sites-archives')).opacity), '0.92', 'a faded box carried');
+        assert.equal(await becomes(() => opacity('sites-archives'), '0.92'), '0.92', 'a faded box carried');
         await page.keyboard.press('Escape');
         await page.mouse.up();
         await page.mouse.move(0, 0);
-        await sleep(400);
+        assert.deepEqual(await becomes(read, faded), faded, 'let go: faded again');
         await page.evaluate(() => document.querySelector('.filter-btn[data-category="all"]').click());
-        await sleep(400);
-        assert.deepEqual(await read(), before);
+        assert.deepEqual(await becomes(read, before), before);
         assert.equal(await pressed(), 'all');
         return errors;
     },
