@@ -223,8 +223,8 @@
                 .catch(function () {
                     renderDaily(null);
                 });
-        // A conversation going (zephyy-orb.js keeps it): connect now, so her replies light the orb
-        if (window.zephyyHasConvo?.()) window.__zpConnect().catch(function () {});
+        // A conversation going: connect now, so her replies light the orb
+        if (window.zephyyHasConvo()) window.__zpConnect().catch(function () {});
     }
 
     // One SDK script, loaded once however often the chat retries
@@ -240,6 +240,25 @@
             script.onerror = reject;
             document.head.appendChild(script);
         });
+    }
+
+    // A conversation going? The browser keeps that, never its lines. It follows the server's list (setupChatOrb)
+    const CONVO_KEY = 'zp-chat-cache'; // named when it held the lines
+    window.zephyyHasConvo = function () {
+        try {
+            return localStorage.getItem(CONVO_KEY) !== null;
+        } catch {
+            return false; // storage blocked: the chat connects when it opens
+        }
+    };
+    function noteConvo(going) {
+        try {
+            // A list, as the script that kept the lines reads it, should a deploy be taken back
+            if (going) localStorage.setItem(CONVO_KEY, '[1]');
+            else localStorage.removeItem(CONVO_KEY);
+        } catch {
+            /* storage blocked */
+        }
     }
 
     // The chat's connection: the SDK, an anonymous sign-in and the visitor's private session, made
@@ -347,6 +366,7 @@
                         function (snap) {
                             if (current !== generation) return;
                             const data = snap.val() || {};
+                            noteConvo(Object.keys(data).length > 0);
                             for (const key of seen) if (!Object.prototype.hasOwnProperty.call(data, key)) seen.delete(key);
                             Object.keys(data)
                                 .sort(function (a, b) {

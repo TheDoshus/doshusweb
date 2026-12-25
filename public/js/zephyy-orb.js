@@ -688,7 +688,6 @@
                 tick.textContent = '✓';
                 tick.title = 'Delivered';
                 tick.classList.add('zp-delivered');
-                cacheAppend('user', text, userTs);
             })
             .catch(function () {
                 removeThinkingBubble();
@@ -1092,36 +1091,6 @@
             });
     });
 
-    /* ── Local message cache: instant paint on panel open, before the
-       Firebase round-trip lands. Reconciled by loadMessages' full repaint. ── */
-    var CACHE_KEY = 'zp-chat-cache';
-    function readMsgCache() {
-        try {
-            return JSON.parse(localStorage.getItem(CACHE_KEY)) || [];
-        } catch (e) {
-            return [];
-        }
-    }
-    /* zephyy-live.js and -orb-embed.js ask this: a conversation going? */
-    window.zephyyHasConvo = function () {
-        return readMsgCache().length > 0;
-    };
-    function saveMsgCache(list) {
-        try {
-            localStorage.setItem(CACHE_KEY, JSON.stringify(list.slice(-30)));
-        } catch (e) {
-            /* quota — skip */
-        }
-    }
-    function cacheAppend(role, content, timestamp, meta) {
-        var list = readMsgCache();
-        var item = { role: role, content: content, timestamp: timestamp };
-        if (meta && meta.actionProposal) item.actionProposal = meta.actionProposal;
-        if (meta && meta.suggestions) item.suggestions = meta.suggestions;
-        list.push(item);
-        saveMsgCache(list);
-    }
-
     function removeWelcome() {
         var w = document.getElementById('zp-welcome-msg');
         if (w) w.remove();
@@ -1240,13 +1209,6 @@
 
     function loadMessages() {
         var currentEpoch = sessionEpoch;
-        /* Instant paint from local cache while Firebase round-trips —
-           the full repaint below reconciles any drift. */
-        if (!messagesEl.querySelector('.zp-chat-msg')) {
-            readMsgCache().forEach(function (m) {
-                addMessage(m.role, m.content, m.timestamp, m, m.key);
-            });
-        }
         connect()
             .catch(function (error) {
                 if (currentEpoch !== sessionEpoch) return;
@@ -1277,16 +1239,10 @@
                     messagesEl.removeChild(messagesEl.firstChild);
                 }
 
-                var cacheList = [];
                 keys.forEach(function (key) {
                     var msg = data[key];
                     addMessage(msg.role, msg.content, msg.timestamp, msg, key);
-                    var item = { role: msg.role, content: msg.content, timestamp: msg.timestamp, key: key };
-                    if (msg.actionProposal) item.actionProposal = msg.actionProposal;
-                    if (msg.suggestions) item.suggestions = msg.suggestions;
-                    cacheList.push(item);
                 });
-                saveMsgCache(cacheList);
 
                 if (sessionEnded || (window.__zpRealtime && window.__zpRealtime.sessionEnded)) {
                     /* Session ended while we were away — don't show dead history */
@@ -1350,7 +1306,6 @@
                 tick.textContent = '✓';
                 tick.title = 'Delivered';
                 tick.classList.add('zp-delivered');
-                cacheAppend('user', text, userTs);
                 /* Offline: no thinking bubble — set honest expectations once */
                 if (!zephyyOnline && !offlineNoteShown) {
                     offlineNoteShown = true;
@@ -1400,7 +1355,6 @@
         var sn = document.getElementById('zp-slow-note');
         if (sn) sn.remove();
         addMessage(msg.role, msg.content, msg.timestamp, msg);
-        cacheAppend(msg.role, msg.content, msg.timestamp, msg);
     });
 
     /* ── Control state extras: real typing indicator + seen receipts.
@@ -1428,11 +1382,6 @@
         if (ctrl.visitorForget === true) {
             try {
                 localStorage.removeItem('zp-visitor-id');
-            } catch (err) {
-                /* no-op */
-            }
-            try {
-                localStorage.removeItem(CACHE_KEY);
             } catch (err) {
                 /* no-op */
             }
@@ -1525,11 +1474,6 @@
         sessionEnded = false;
         touchActivity(); /* don't let the idle timer instantly re-fire on the new session */
         /* A fresh session greets like a first visit: new session, rebound Firebase refs */
-        try {
-            localStorage.removeItem(CACHE_KEY);
-        } catch (e) {
-            /* storage blocked: nothing cached */
-        }
         connect()
             .then(function (rt) {
                 rt.resetSession();

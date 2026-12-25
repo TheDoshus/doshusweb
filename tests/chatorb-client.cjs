@@ -37,11 +37,10 @@ async function boot({ auth = { fails: false }, chatCache = false, blocked = fals
     }
     const database = () => ({ ref });
     database.ServerValue = { TIMESTAMP: { '.sv': 'timestamp' } };
-    const local = new Map();
+    const local = new Map(chatCache ? [['zp-chat-cache', '[{"role":"user","content":"a line of before"}]']] : []); // as an earlier version kept it
     const windowListeners = new Map();
     const window = {
         location: { pathname: '/zephyy' },
-        zephyyHasConvo: () => chatCache,
         addEventListener: (type, fn) => {
             if (!windowListeners.has(type)) windowListeners.set(type, []);
             windowListeners.get(type).push(fn);
@@ -140,7 +139,7 @@ async function boot({ auth = { fails: false }, chatCache = false, blocked = fals
                 },
             },
         },
-        localStorage: { getItem: (k) => local.get(k), setItem: (k, v) => local.set(k, v) },
+        localStorage: { getItem: (k) => local.get(k) ?? null, setItem: (k, v) => local.set(k, v), removeItem: (k) => local.delete(k) },
         crypto: { randomUUID: () => 'session_' + ++serial },
         CustomEvent: function (type, init) {
             this.type = type;
@@ -169,7 +168,7 @@ async function boot({ auth = { fails: false }, chatCache = false, blocked = fals
         for (let i = 0; i < 15; i++) await Promise.resolve();
     };
     await settle();
-    return { window, events, updates, listeners, records, scripts, streams, settle, elements, intervals };
+    return { window, events, updates, listeners, records, scripts, streams, settle, elements, intervals, local };
 }
 
 (async () => {
@@ -295,6 +294,11 @@ async function boot({ auth = { fails: false }, chatCache = false, blocked = fals
     assert.ok(Object.keys(update).some((k) => k.startsWith('messages/')));
     await assert.rejects(api.sendMessage('x'.repeat(2001)));
     const callback = live.listeners.get(base + '/messages');
+    // What the browser keeps of a chat: that one is going on, as the server's list says, and never a line
+    const KEY = 'zp-chat-cache';
+    const list = (page, data) => page.listeners.get(`zephyy/chat/ownedSessions/${page.window.__zpRealtime.sessionId}/messages`)({ val: () => data });
+    list(live, null);
+    assert.equal(live.window.zephyyHasConvo(), false, 'no line yet: no chat going on');
     const batch = {
         reply_z: { role: 'assistant', content: 'earlier', timestamp: 1000, model: 'm1' },
         reply_a: { role: 'assistant', content: 'later', timestamp: 2000, model: 'm2' },
@@ -305,11 +309,17 @@ async function boot({ auth = { fails: false }, chatCache = false, blocked = fals
         live.events.filter((e) => e.type === 'zephyy-msg').map((e) => e.detail.content),
         ['earlier', 'later'],
     );
+    assert.equal(live.window.zephyyHasConvo(), true, 'with lines, a chat is going on');
+    assert.equal(live.local.get(KEY), '[1]', 'and nothing else is kept, in a form the script that kept the lines can read');
     const pending = api.sendMessage('old session');
     api.resetSession();
     await assert.rejects(pending, /Session changed/);
     callback({ val: () => ({ rogue: { role: 'assistant', content: 'stale', timestamp: 3000 } }) });
     assert.equal(live.events.filter((e) => e.type === 'zephyy-msg').length, 2, 'old listener cannot inject after reset');
+    await live.settle();
+    list(live, null);
+    callback({ val: () => batch });
+    assert.equal(live.window.zephyyHasConvo(), false, 'a fresh session: no chat going on, whatever still comes from the old one');
     const auth = { fails: true };
     const failed = await boot({ auth, chatCache: true });
     assert.equal(failed.scripts.length, 3, 'a conversation going connects at load');
@@ -318,9 +328,15 @@ async function boot({ auth = { fails: false }, chatCache = false, blocked = fals
     auth.fails = false;
     assert.ok(await failed.window.__zpConnect(), 'and the next ask tries again');
     assert.equal(failed.scripts.length, 3, 'without loading the SDK twice');
+    await failed.settle();
+    list(failed, batch);
+    assert.equal(failed.local.get(KEY), '[1]', 'the lines an earlier version kept are written over');
     const blocked = await boot({ blocked: true });
     assert.ok(await blocked.window.__zpConnect(), 'storage blocked: the chat still connects');
     assert.ok(blocked.window.__zpRealtime.sessionId, 'with a session for this visit');
+    await blocked.settle();
+    list(blocked, batch);
+    assert.equal(blocked.events.filter((e) => e.type === 'zephyy-msg').length, 2, 'and her replies come');
 
     testMemeCatalogChecks();
     await testMemeAndStarters();
@@ -1045,9 +1061,10 @@ async function testMemeAndStarters() {
     for (let i = 0; i < 20; i++) await Promise.resolve();
     assert.deepEqual(sends, ['Gimme a meme'], 'first send executes immediately with starter text "Gimme a meme" without forcing a name prompt');
 
+    assert.equal(h.localStorage.getItem('zp-chat-cache'), null, 'no line is kept in the browser');
+
     // C. DRIVE FORGET
     h.localStorage.setItem('zp-visitor-id', 'visitor-xyz-789');
-    h.localStorage.setItem('zp-chat-cache', JSON.stringify([{ role: 'user', content: 'hello' }]));
     assert.ok(h.messagesEl.querySelectorAll('.zp-chat-msg-user').length > 0, 'user messages exist in DOM before forget');
 
     h.win.dispatchEvent(new h.CustomEvent('zephyy-ctrl', { detail: { visitorForget: true } }));
@@ -1056,7 +1073,6 @@ async function testMemeAndStarters() {
 
     // PROVE FORGET CLEARS IDENTITY, UI, AND RESET STATE
     assert.equal(h.localStorage.getItem('zp-visitor-id'), null, 'forget removes visitor ID from localStorage');
-    assert.equal(h.localStorage.getItem('zp-chat-cache'), null, 'forget removes cached chat from localStorage');
     assert.equal(h.messagesEl.querySelectorAll('.zp-chat-msg-user').length, 0, 'forget clears user messages from UI');
     assert.equal(h.messagesEl.firstChild, h.elements.get('zp-welcome-msg'), 'welcome message restored to head');
     assert.ok(resets > 0, 'forget executes rt.resetSession()');
@@ -1433,25 +1449,13 @@ async function testProposalCards() {
     assert.equal(sugBtns[0].disabled, true, 'clicked suggestion disabled');
     assert.equal(sugBtns[1].disabled, true, 'sibling suggestion disabled');
 
-    // 14. Visitor forget clears all proposal card state from DOM and storage
-    h.localStorage.setItem(
-        'zp-chat-cache',
-        JSON.stringify([
-            {
-                role: 'bot',
-                content: 'saved proposal',
-                timestamp: Date.now(),
-                actionProposal: proposal1,
-            },
-        ]),
-    );
+    // 14. Visitor forget clears all proposal card state from the DOM
     h.win.dispatchEvent(new h.CustomEvent('zephyy-ctrl', { detail: { visitorForget: true } }));
     h.drainTimers();
     for (let i = 0; i < 20; i++) await Promise.resolve();
 
     assert.equal(h.messagesEl.querySelectorAll('.zp-proposal-card').length, 0, 'forget clears all proposal cards');
     assert.equal(h.messagesEl.querySelectorAll('.zp-chat-suggestions').length, 0, 'forget clears all suggestion rows');
-    assert.equal(h.localStorage.getItem('zp-chat-cache'), null, 'forget clears cache with proposals');
 }
 
 async function testFiveArchitecturalRepros() {
@@ -1497,6 +1501,7 @@ async function testFiveArchitecturalRepros() {
 
         const card = h.messagesEl.querySelector('.zp-proposal-card');
         assert.ok(card, 'proposal card rendered in history');
+        assert.equal(h.localStorage.getItem('zp-chat-cache'), null, 'no line of a history is kept in the browser');
         assert.equal(card.classList.contains('zp-proposal-disabled'), true, 'REPRO 1: proposal followed by user message MUST be staled in history');
         const confirmBtn = card.querySelector('.zp-proposal-confirm');
         assert.equal(confirmBtn.disabled, true, 'REPRO 1: confirm button must be disabled');

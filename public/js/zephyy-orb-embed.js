@@ -16,7 +16,7 @@
     // An in-progress conversation follows the visitor page to page: skip the
     // shy collapsed/dim idle states and present the full orb immediately.
     // ('auto' suppresses the arrival animation — it only plays on a real tap.)
-    if (window.zephyyHasConvo?.()) wrapper.classList.add('expanded', 'auto', 'has-session'); // zephyy-orb.js
+    if (window.zephyyHasConvo?.()) wrapper.classList.add('expanded', 'auto', 'has-session'); // zephyy-live.js
 
     // Sticky-footer harmony & scroll-aware hide — both driven by the one
     // scroll signal main.js already computes (the .footer-hidden toggle).
