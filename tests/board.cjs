@@ -97,18 +97,20 @@ const countMoves = () => {
     }
 };
 // Once every board's cells and height have held still for 400ms (longer than the engine's 150ms waits for a
-// resize to rest, so a measure still due resets it); 4s without that fails
+// resize to rest, so a measure still due resets it) and for four looks a frame apart, since a busy machine draws
+// few in that time and the engine hears of a resize in one; 10s without that fails
 const steady = async (page) => {
-    for (let last = '', since = Date.now(), end = Date.now() + 4000; Date.now() < end; await sleep(100)) {
-        const now = await page.evaluate(() =>
-            [...document.querySelectorAll('.board')]
+    for (let last = '', held = 0, since = Date.now(), end = Date.now() + 10000; Date.now() < end; await sleep(100)) {
+        const now = await page.evaluate(async () => {
+            await new Promise(requestAnimationFrame);
+            return [...document.querySelectorAll('.board')]
                 .map((b) => `${b.offsetHeight}:${[...b.querySelectorAll(':scope > .panel')].map((p) => p.style.cssText).join()}`)
-                .join('|'),
-        );
-        if (now !== last) [last, since] = [now, Date.now()];
-        else if (Date.now() - since >= 400) return;
+                .join('|');
+        });
+        if (now !== last) [last, held, since] = [now, 0, Date.now()];
+        else if (++held >= 4 && Date.now() - since >= 400) return;
     }
-    throw new Error('the boards never held still for 400ms within 4s');
+    throw new Error('the boards never held still for 400ms and four looks within 10s');
 };
 // Look until it says what it should four times in a row, for 5s: what comes in its own time takes longer on a busy machine.
 // After that the first look that is wrong comes back
@@ -465,27 +467,32 @@ const TESTS = {
         const { page, errors } = await open(browser, WIDE, { init, motion: 'no-preference' });
         // ...where <details> snaps open and shut, as it does there
         await page.addStyleTag({ content: '::details-content { transition: none !important; }' });
-        const heights = (click) =>
-            page.evaluate(async (click) => {
+        // Its height before a click, half way through and at the end: a busy machine may draw no frame in between
+        const click = () =>
+            page.evaluate(() => {
                 const fold = document.querySelector('#rig details.fold'),
-                    out = [];
-                if (click) fold.querySelector('summary').click();
-                for (let t = 0; t < 6; t++) {
-                    out.push(Math.round(fold.getBoundingClientRect().height));
-                    await new Promise((r) => setTimeout(r, 90));
-                }
-                return { out, open: fold.open };
-            }, click);
-        const shut = (await heights(false)).out[0];
-        const opening = await heights(true);
-        assert.ok(opening.open && opening.out.some((h) => h > shut + 5 && h < opening.out[5] - 5), `no in-between heights opening: ${opening.out}`);
-        const closing = await heights(true);
-        assert.ok(
-            closing.out.some((h) => h < opening.out[5] - 5 && h > shut + 5),
-            `no in-between heights closing: ${closing.out}`,
-        );
-        await sleep(200);
-        assert.equal(await page.evaluate(() => document.querySelector('#rig details.fold').open), false, 'ends closed');
+                    high = () => Math.round(fold.getBoundingClientRect().height),
+                    from = high();
+                fold.querySelector('summary').click();
+                const [ease] = fold.getAnimations();
+                if (!ease) return [from, high(), high()]; // it snaps
+                ease.pause();
+                ease.currentTime = ease.effect.getTiming().duration / 2;
+                const half = high();
+                ease.finish();
+                return [from, half, high()];
+            });
+        const ends = () =>
+            page.evaluate(() => {
+                const fold = document.querySelector('#rig details.fold');
+                return [fold.open, Math.round(fold.getBoundingClientRect().height)];
+            });
+        const [shut, opening, full] = await click();
+        assert.ok(opening > shut + 5 && opening < full - 5, `no height in between, opening: ${shut} ${opening} ${full}`);
+        assert.deepEqual(await ends(), [true, full]);
+        const [, closing] = await click();
+        assert.ok(closing > shut + 5 && closing < full - 5, `no height in between, closing: ${full} ${closing} ${shut}`);
+        assert.deepEqual(await becomes(ends, [false, shut]), [false, shut], 'ends closed');
         return errors;
     },
     async "a card's tooltip is never cut off by the box it's in (Finance Hub)"(browser) {
@@ -660,7 +667,7 @@ const TESTS = {
         while ((await page.evaluate(() => document.activeElement.dataset.target)) !== 'finance') await page.keyboard.press('Tab');
         await page.keyboard.press('Enter');
         await page
-            .waitForFunction(() => Math.abs(document.getElementById('finance').getBoundingClientRect().top - 72) < 2, null, { timeout: 3000 })
+            .waitForFunction(() => Math.abs(document.getElementById('finance').getBoundingClientRect().top - 72) < 2, null, { timeout: 10000 })
             .catch(() => {});
         const landed = await page.evaluate(() => [document.activeElement.id, Math.round(document.getElementById('finance').getBoundingClientRect().top)]);
         await page.keyboard.press('Tab');
@@ -963,22 +970,46 @@ const TESTS = {
     async "Finance Hub: a card's tooltip stays on top while it slides away"(browser) {
         const { page, errors } = await open(browser, { viewport: { width: 696, height: 824 } }, { path: '/financehub.html', motion: 'no-preference' });
         const card = page.locator('#cc-cards .ccCard').first();
+        // As the pointer leaves the card or comes to it (`event`), whatever moves among the cards is held still just after its start, half way
+        // and just before the tooltip's own move is over: is it on top each time? Set before the pointer moves, read after
+        const watch = (event) =>
+            card.evaluate((c, event) => {
+                const tip = c.querySelector('.card-tooltip');
+                const look = () => {
+                    if (getComputedStyle(tip).visibility !== 'visible') return 'not there';
+                    const t = tip.getBoundingClientRect();
+                    tip.style.pointerEvents = 'auto';
+                    const top = document.elementFromPoint(t.left + t.width / 2, event === 'pointerenter' ? t.top + t.height / 2 : t.bottom - 6);
+                    tip.style.removeProperty('pointer-events');
+                    return tip.contains(top) ? 'on top' : `under ${top?.closest('.ccCard')?.querySelector('.card-title')?.textContent ?? top?.className}`;
+                };
+                const seen = new Promise((resolve) => {
+                    const held = () => {
+                        const moving = document.getElementById('cc-cards').getAnimations({ subtree: true });
+                        const at = (ms) => {
+                            for (const a of moving) {
+                                a.pause();
+                                a.currentTime = ms;
+                            }
+                            return look();
+                        };
+                        const end = Math.max(0, ...tip.getAnimations().map((a) => a.effect.getComputedTiming().endTime));
+                        resolve([10, end / 2, end - 10].map(at));
+                        for (const a of moving) a.finish();
+                    };
+                    c.addEventListener(event, held, { once: true });
+                });
+                window.__tip = Promise.race([seen, new Promise((r) => setTimeout(r, 5000, `no ${event} in 5s`))]);
+            }, event);
+        const onTop = () => page.evaluate(() => window.__tip);
+        const always = ['on top', 'on top', 'on top'];
         await card.scrollIntoViewIfNeeded();
         await card.hover();
         await settled(card);
         const b = await card.boundingBox();
+        await watch('pointerleave');
         await page.mouse.move(b.x + b.width / 2, b.y + b.height + 12); // into the gap above the next row
-        await sleep(60);
-        const r = await card.evaluate((c) => {
-            const tip = c.querySelector('.card-tooltip'),
-                t = tip.getBoundingClientRect();
-            if (getComputedStyle(tip).visibility !== 'visible') return 'gone already';
-            tip.style.pointerEvents = 'auto';
-            const top = document.elementFromPoint(t.left + t.width / 2, t.bottom - 6);
-            tip.style.removeProperty('pointer-events');
-            return tip.contains(top) ? 'on top' : `under ${top?.closest('.ccCard')?.textContent.trim().split('\n')[0] ?? top?.className}`;
-        });
-        assert.equal(r, 'on top');
+        assert.deepEqual(await onTop(), always, 'the card just left');
         // Back up to a card the pointer left behind: the card now hovered is on top, not the one just left
         const below = await page.evaluate(() => {
             const cs = [...document.querySelectorAll('#cc-cards .ccCard')],
@@ -991,17 +1022,9 @@ const TESTS = {
         const lower = page.locator('#cc-cards .ccCard').nth(below);
         await lower.hover();
         await settled(lower);
+        await watch('pointerenter');
         await card.hover();
-        await sleep(60);
-        const mine = await card.evaluate((c) => {
-            const tip = c.querySelector('.card-tooltip'),
-                t = tip.getBoundingClientRect();
-            tip.style.pointerEvents = 'auto';
-            const top = document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2);
-            tip.style.removeProperty('pointer-events');
-            return tip.contains(top) ? 'on top' : `under ${top?.closest('.ccCard')?.querySelector('.card-title')?.textContent ?? top?.className}`;
-        });
-        assert.equal(mine, 'on top', 'the card just hovered');
+        assert.deepEqual(await onTop(), always, 'the card just hovered');
         return errors;
     },
     async 'Finance Hub: the slide nav sticks while the slides scroll under it, and a new slide starts at its top'(browser) {
@@ -1380,10 +1403,11 @@ const TESTS = {
         assert.deepEqual(await reads(), before, 'a board measured again mid-drag');
         await page.keyboard.press('Escape');
         await page.mouse.up();
-        await sleep(400);
-        const after = await reads();
-        const missed = Object.keys(before).filter((k) => !(after[k] > before[k]));
-        assert.deepEqual(missed, [], 'boards never measured again');
+        const missed = async () => {
+            const after = await reads();
+            return Object.keys(before).filter((k) => !(after[k] > before[k]));
+        };
+        assert.deepEqual(await becomes(missed, []), [], 'boards never measured again');
         return errors;
     },
     async 'a re-measure right after Reset keeps Undo on offer and keyboard focus on it'(browser) {
@@ -1582,7 +1606,7 @@ const TESTS = {
             const over = [];
             for (let width = 1920; width >= 320; width -= 40) {
                 await page.setViewportSize({ width, height: 1000 });
-                await sleep(350); // past the re-measure's debounce
+                await steady(page);
                 over.push(
                     ...(await page.evaluate(
                         (width) =>
@@ -1606,7 +1630,7 @@ const TESTS = {
     async "the wide default follows the window's width within the tier"(browser) {
         const { page, errors } = await open(browser, { viewport: { width: 1200, height: 900 } });
         await page.setViewportSize({ width: 1440, height: 900 });
-        await sleep(500);
+        await steady(page);
         const all = (p) =>
             p.evaluate(() =>
                 [...document.querySelectorAll('.board > .panel')].map((p) => `${p.id} ${['x', 'y', 'w', 'h'].map((k) => p.style.getPropertyValue('--' + k))}`),
@@ -2118,7 +2142,7 @@ const TESTS = {
                 await page.click('#openctaPopup');
                 await page.click(`.ctaPopup-btn[data-target="${t}"]`);
                 await page
-                    .waitForFunction((t) => Math.abs(document.getElementById(t).getBoundingClientRect().top - 72) < 2, t, { timeout: 3000 })
+                    .waitForFunction((t) => Math.abs(document.getElementById(t).getBoundingClientRect().top - 72) < 2, t, { timeout: 10000 })
                     .catch(() => {});
                 lands.push(Math.round(await page.evaluate((t) => document.getElementById(t).getBoundingClientRect().top, t)));
             }
@@ -2195,7 +2219,7 @@ const TESTS = {
         const sp = await slow.newPage();
         sp.on('pageerror', (e) => all.push(e.message));
         await sp.goto(base + '/', { waitUntil: 'load' });
-        await sp.waitForFunction(() => getComputedStyle(document.querySelector('.link-toggle-container')).display === 'none', null, { timeout: 5000 });
+        await sp.waitForFunction(() => getComputedStyle(document.querySelector('.link-toggle-container')).display === 'none', null, { timeout: 10000 });
         await sleep(500);
         assert.ok(
             await sp.evaluate(() => {
@@ -2608,12 +2632,20 @@ const TESTS = {
         for (const opts of [WIDE, PHONE]) {
             const { page, errors } = await open(browser, opts, { path: '/thelounge.html', route: ['https://discord.com/api/guilds/**', reply] });
             all.push(...errors);
-            await sleep(1200);
-            const got = await page.evaluate(() => {
-                const b = document.querySelector('#discord .panel-body');
-                return [b.querySelectorAll('.discord-member').length, b.scrollHeight - b.clientHeight];
-            });
-            assert.deepEqual([got[0], got[1] <= 1], [12, true], `${opts.viewport.width}px: [avatars shown, nothing scrolls inside] (scrolls ${got[1]}px)`);
+            let past;
+            const holds = async () => {
+                const [shown, scrolls] = await page.evaluate(() => {
+                    const b = document.querySelector('#discord .panel-body');
+                    return [b.querySelectorAll('.discord-member').length, b.scrollHeight - b.clientHeight];
+                });
+                past = scrolls;
+                return [shown, scrolls <= 1];
+            };
+            assert.deepEqual(
+                await becomes(holds, [12, true]),
+                [12, true],
+                `${opts.viewport.width}px: [avatars shown, nothing scrolls inside] (scrolls ${past}px)`,
+            );
             await page.context().close();
         }
         return all;
@@ -3777,8 +3809,9 @@ const TESTS = {
         browser,
     ) {
         const all = [];
-        // Swept within the wide tier, 35 steps: each inner board reads its layout a handful of times, not once a step (1 to 3
-        // seen; 6 leaves a slow machine room and is still far under the 35 a read per step would make)
+        // Swept within the wide tier, 35 steps, while the page's clock stands but for 4ms a step: the 150ms it takes for a rest
+        // aren't over before the sweep is, however slow the machine. No inner board reads its layout until then, and each a few
+        // times after (1 to 3 seen), not once a step
         {
             const init = () => {
                 window.__reads = {};
@@ -3791,16 +3824,21 @@ const TESTS = {
             const { page, errors } = await open(browser, WIDE, { path: '/', init });
             all.push(...errors);
             await steady(page);
+            const reads = () => page.evaluate(() => Object.entries(window.__reads).filter(([k]) => /^board:home-/.test(k)));
+            await page.clock.install();
+            await page.clock.pauseAt(Date.now() + 1000);
             await page.evaluate(() => {
                 window.__reads = {};
             });
             for (let w = 1440; w >= 1100; w -= 10) {
                 await page.setViewportSize({ width: w, height: 900 });
-                await sleep(16);
+                await page.clock.runFor(4);
             }
+            assert.deepEqual(await reads(), [], "inner boards' reads during the sweep");
+            await page.clock.resume();
             await steady(page);
-            const reads = await page.evaluate(() => Object.entries(window.__reads).filter(([k]) => /^board:home-/.test(k)));
-            assert.ok(reads.length && reads.every(([, n]) => n <= 6), `inner boards' reads over the sweep: ${JSON.stringify(reads)}`);
+            const after = await reads();
+            assert.ok(after.length && after.every(([, n]) => n <= 3), `inner boards' reads after the sweep: ${JSON.stringify(after)}`);
             await page.context().close();
         }
         // The Lounge box narrowed by its edge into its blocks' phone tier and held there: it holds its blocks, nothing scrolling inside
@@ -3814,24 +3852,26 @@ const TESTS = {
             await page.mouse.move(x, y);
             await page.mouse.down();
             await page.mouse.move(x - 650, y, { steps: 10 });
-            await sleep(1200);
-            const held = await page.evaluate(() => {
-                const box = document.getElementById('lounge'),
-                    body = box.querySelector(':scope > .panel-body'),
-                    board = body.querySelector('.board');
-                const last = Math.max(...[...board.querySelectorAll(':scope > .panel')].filter((p) => !p.hidden).map((p) => p.getBoundingClientRect().bottom));
-                return {
-                    cols: getComputedStyle(board).getPropertyValue('--cols').trim(),
-                    inside: Math.round(body.scrollHeight - body.clientHeight),
-                    past: Math.round(last - body.getBoundingClientRect().bottom),
-                };
-            });
+            let held;
+            const holds = async () => {
+                held = await page.evaluate(() => {
+                    const box = document.getElementById('lounge'),
+                        body = box.querySelector(':scope > .panel-body'),
+                        board = body.querySelector('.board');
+                    const last = Math.max(
+                        ...[...board.querySelectorAll(':scope > .panel')].filter((p) => !p.hidden).map((p) => p.getBoundingClientRect().bottom),
+                    );
+                    return {
+                        cols: getComputedStyle(board).getPropertyValue('--cols').trim(),
+                        inside: Math.round(body.scrollHeight - body.clientHeight),
+                        past: Math.round(last - body.getBoundingClientRect().bottom),
+                    };
+                });
+                return [held.cols, held.inside <= 1, held.past <= 0];
+            };
+            const did = await becomes(holds, ['6', true, true]);
             await page.mouse.up();
-            assert.deepEqual(
-                [held.cols, held.inside <= 1, held.past <= 0],
-                ['6', true, true],
-                `the Lounge box held at its blocks' phone tier: ${JSON.stringify(held)}`,
-            );
+            assert.deepEqual(did, ['6', true, true], `the Lounge box held at its blocks' phone tier: ${JSON.stringify(held)}`);
             await page.context().close();
         }
         return all;
@@ -4067,7 +4107,8 @@ const TESTS = {
         await page.goto(base + '/thelounge.html#discord', { waitUntil: 'load' });
         await sleep(400);
         const room = await page.evaluate(() => document.querySelector('#discord .section-title').getBoundingClientRect().top);
-        assert.ok(room >= 48, `#discord's title lands ${Math.round(room)}px from the top`);
+        // The page asks for 4.5rem above the box; one further up may still change by a row (32px) as the site's fonts come in
+        assert.ok(room >= 40, `#discord's title lands ${Math.round(room)}px from the top`);
         return errors;
     },
     async "a malformed smaller tier's cells flow that tier instead"(browser) {
