@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { isDeepStrictEqual } = require('node:util');
-const { chromium } = require('playwright');
+const { chromium, devices } = require('playwright');
 const { CHROMIUM: LAUNCH } = require('./engine.cjs');
 const { serve } = require('../scripts/serve.js'); // public/ at the addresses Firebase gives it
 
@@ -767,13 +767,19 @@ const TESTS = {
     },
     async 'Video.js loads with the first video meme, its stylesheet where it sat in the head; a page dealt only pictures fetches neither'(browser) {
         const all = [];
-        const webm = fs.readdirSync(path.join(__dirname, '..', 'public', 'assets', 'memes')).find((f) => f.endsWith('.webm'));
-        for (const meme of ['/assets/images/Image_not_available.webp', `/assets/memes/${webm}`]) {
+        const webm = `/assets/memes/${fs.readdirSync(path.join(__dirname, '..', 'public', 'assets', 'memes')).find((f) => f.endsWith('.webm'))}`;
+        // On an iPhone the player puts a copy in the video's place. A Chromium page is one for it without userAgentData, which names Chromium
+        const init = () => delete Navigator.prototype.userAgentData;
+        for (const [meme, device] of [
+            ['/assets/images/Image_not_available.webp', WIDE],
+            [webm, WIDE],
+            [webm, devices['iPhone 15']],
+        ]) {
             const route = [
                 (url) => url.pathname.endsWith('/meme-list.json'),
                 (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify([meme]) }),
             ];
-            const { page, errors } = await open(browser, WIDE, { path: '/thelounge.html', route });
+            const { page, errors } = await open(browser, device, { path: '/thelounge.html', route, init: device === WIDE ? undefined : init });
             all.push(...errors);
             await center(page, 'meme-1');
             await sleep(1500);
@@ -791,7 +797,7 @@ const TESTS = {
             assert.deepEqual(
                 got,
                 meme.endsWith('.webm') ? [['video-js.min.css', 'video.min.js'], ['video-js.min.css', 'meme-video.css'], true] : [[], ['meme-video.css'], false],
-                `${meme}: [fetched, sheet order, a player]`,
+                `${meme}, ${device.userAgent || 'a wide window'}: [fetched, sheet order, a player]`,
             );
             await page.context().close();
         }
@@ -1428,7 +1434,7 @@ const TESTS = {
         return errors;
     },
     async "a finger resting on a panel (it swells) doesn't measure it bigger"(browser) {
-        const { ctx, page, errors } = await open(browser, PHONE);
+        const { ctx, page, errors } = await open(browser, PHONE, { motion: 'no-preference' }); // easing back takes it 0.2s
         const all = () => page.evaluate(() => [...document.querySelectorAll('.board > .panel')].map((p) => `${p.id} ${p.style.getPropertyValue('--h')}`));
         await steady(page); // what the page settles to on its own first (a loaded machine is still measuring after open)
         const before = await all();

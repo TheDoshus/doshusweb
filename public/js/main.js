@@ -526,7 +526,8 @@ async function renderVideoMeme(container, randomFile) {
             responsive: false,
             fluid: false
         });
-        if (!player || !video.isConnected || hasFailed) {
+        // The player's own element: on an iPhone the player has replaced video with a copy
+        if (!player || !player.el().isConnected || hasFailed) {
             if (player && !player.isDisposed()) player.dispose();
             return;
         }

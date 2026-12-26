@@ -145,8 +145,9 @@ document.querySelectorAll('.board[data-board]').forEach((board) => {
     const rows = (px) => Math.ceil(px / cell().y - 1e-3); // float noise isn't a row
     // A class change (collapsed, open) starts transitions, and under reduced motion every property
     // has one (shared.css: 0.01ms, so transitionend still fires): a size read right after it would
-    // be the old one, so what's being measured lands its transitions first
-    const looks = /^(opacity|rotate|scale|translate|transform|color|background-color|border-color|box-shadow|outline-color|filter|backdrop-filter)$/;
+    // be the old one, so what's being measured lands its transitions first (but its looks: scale isn't
+    // one, a panel easing back from under a finger reads taller)
+    const looks = /^(opacity|rotate|translate|transform|color|background-color|border-color|box-shadow|outline-color|filter|backdrop-filter)$/;
     const landed = (n) => { n.getAnimations({ subtree: true }).forEach((a) => a instanceof CSSTransition && !looks.test(a.transitionProperty) && a.finish()); return n; };
     // A panel's fixed parts (head and foot) and the gutter around it, in px: above and below, or
     // (margin) any sides, since a host may inset a panel either side of its cells (--inset)
