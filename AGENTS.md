@@ -154,7 +154,7 @@ decisions. Leave it clean and organized; before stopping, ask what you left behi
 
 ```bash
 bun run check                                  # read-only; exits 1 on any failure
-bun run test                                   # chat client + board engine in Chromium (Playwright)
+bun run test                                   # chat client, the chat in three engines, the board engine (Playwright; once per machine: bun run browsers)
 bun run serve                                  # eyeball locally: public/ at Firebase's addresses (clean URLs, redirects, 404.html)
 ```
 

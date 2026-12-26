@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
-// bun run test:profile [base URL | local route] [route]; PROFILE_BASE_URL / PROFILE_ROUTE also work.
+// bun run test:profile [base URL | local route] [route]; PROFILE_BASE_URL / PROFILE_ROUTE also work, and ENGINE as in engine.cjs.
 // No networkidle: zephyy-live.js keeps Firebase event streams open.
-const { chromium } = require('playwright');
 const { serve } = require('../scripts/serve.js');
+const { launch } = require('./engine.cjs');
 
 const DEADLINE_MS = 15000;
 const STABLE_FRAMES = 3;
@@ -85,23 +85,19 @@ async function bounded(state, operation) {
 
 async function ready(page, state) {
     await bounded(state, async (signal) => {
-        state.stage = 'fonts';
-        await page.evaluate(() => document.fonts.ready.then(() => null));
-        signal.throwIfAborted();
-        state.stage = 'finite animations';
-        await page.evaluate(() =>
-            Promise.all(
-                document
-                    .getAnimations()
-                    .filter((a) => Number.isFinite(a.effect?.getTiming().iterations))
-                    .map((a) =>
-                        a.finished.catch((error) => {
-                            if (error.name !== 'AbortError') throw error;
-                        }),
-                    ),
-            ).then(() => null),
+        // Asked again and again: in a page without JS Firefox answers no promise, fonts.ready and animation.finished included
+        const until = async (stage, done) => {
+            state.stage = stage;
+            for (; ; await pause()) {
+                signal.throwIfAborted();
+                if (await page.evaluate(done)) return;
+            }
+        };
+        await until('fonts', () => document.fonts.status === 'loaded');
+        await until(
+            'finite animations',
+            () => !document.getAnimations().some((a) => a.playState === 'running' && Number.isFinite(a.effect?.getTiming().iterations)),
         );
-        signal.throwIfAborted();
         state.stage = 'stable geometry';
         let previous,
             lastFrame,
@@ -345,7 +341,7 @@ void (async () => {
         }
         const fragments = route ? (route.startsWith('/zephyy/fragments/') ? [route] : []) : FRAGMENTS;
         const pages = route ? (fragments.length ? [] : [route]) : PAGES;
-        browser = await chromium.launch({ channel: 'chromium', executablePath: process.env.PW_CHROMIUM || undefined, args: ['--disable-3d-apis'] });
+        browser = await launch();
         const context = await browser.newContext();
         try {
             for (const fragment of fragments)

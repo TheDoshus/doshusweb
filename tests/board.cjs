@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The board engine (UI-SPEC.md, public/js/board.js) in a real browser, on /nexus (a few cases on
 // /financehub and /thelounge) served from public/. Every case here is a bug a review found or a promise the spec makes.
-// Run: bun run test. Once per machine: bunx playwright install chromium. PW_CHROMIUM=<path to a
+// Run: bun run test. Once per machine: bun run browsers. PW_CHROMIUM=<path to a
 // chrome binary> runs another Chromium build instead of Playwright's own. It runs the full build,
 // not the headless shell Playwright launches by default: the shell keeps a cross-site frame in its
 // page's process, so the Sandspiel frame never takes the pointer away as it does in a browser.
@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { isDeepStrictEqual } = require('node:util');
 const { chromium } = require('playwright');
+const { CHROMIUM: LAUNCH } = require('./engine.cjs');
 const { serve } = require('../scripts/serve.js'); // public/ at the addresses Firebase gives it
 
 const PAGE = '/nexus.html';
@@ -17,7 +18,6 @@ const WIDE = { viewport: { width: 1440, height: 900 } };
 const FOLD = { viewport: { width: 901, height: 1000 }, isMobile: true, hasTouch: true }; // a Galaxy Z Fold7 opened
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 const SMALL = { viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true };
-const LAUNCH = { channel: 'chromium', executablePath: process.env.PW_CHROMIUM || undefined, args: ['--disable-3d-apis'] };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // shared.css's reduced motion still transitions every property for a frame: wait out two frames
 const frames = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));

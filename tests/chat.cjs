@@ -1,24 +1,24 @@
 #!/usr/bin/env node
 // Zephyy's chat in a real browser: what tests/chatorb-client.cjs cannot see, since its page has no layout.
-// Run: bun run test, or bun tests/chat.cjs alone; ONLY=<part of a name> runs just those. PW_CHROMIUM as in board.cjs;
-// ENGINE=webkit (Safari's engine) or firefox, where Playwright has them.
+// Run: bun run test, or bun tests/chat.cjs alone, ENGINE=webkit or firefox as in engine.cjs; ONLY=<part of a name> runs just
+// those.
 const assert = require('node:assert/strict');
-const playwright = require('playwright');
+const { devices } = require('playwright');
 const { serve } = require('../scripts/serve.js');
+const { engine, launch } = require('./engine.cjs');
 
 const WIDE = { viewport: { width: 1280, height: 860 } };
 // An iPhone: there the player replaces the clip's element with a copy, and it knows one by its user agent (open())
-const PHONE = { ...playwright.devices['iPhone 15'], viewport: { width: 390, height: 844 } };
+const PHONE = { ...devices['iPhone 15'], viewport: { width: 390, height: 844 } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-// The meme stash is not in git, so the cases bring their own: one gray second each, 270x480 and 480x270 (ffmpeg, VP8),
-// and a picture of 600x750
+// The cases bring memes of their own, whose sizes they know: one gray second each, 270x480 and 480x270 (ffmpeg, VP8), and a
+// picture of 600x750
 const CLIP = {
     tall: 'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAL9EU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggE0TbuMU6uEHFO7a1OsggLn7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjMuMS4xMDJXQYxMYXZmNjMuMS4xMDJEiYhAj0AAAAAAABZUrmvZrgEAAAAAAABQ14EBc8WIOUTZj8Vx/SCcgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QdzWUA4JKwggEOuoIB4JqBAlWwhFW5gQFV7oEA7AEAAAAAAAACAAASVMNn+nNzn2PAgGfImUWjh0VOQ09ERVJEh4xMYXZmNjMuMS4xMDJzc9VjwItjxYg5RNmPxXH9IGfIoEWjh0VOQ09ERVJEh5NMYXZjNjMuMS4xMDIgbGlidnB4Z8ihRaOIRFVSQVRJT05Eh5MwMDowMDowMS4wMDAwMDAwMDAAH0O2dUEu54EAo0D8gQAAgHAdAJ0BKg4B4AEARwiFhYiFhIgCAgAGFgYde3Nk5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5vAA/mgAo6qBAfQAUQQABxDkABgAGFgv9Bf6BgYL/QMACIAFYdg1E4lYV4g5ug1EzAAcU7trkbuPs4EAt4r3gQHxggGz8IED',
     wide: 'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAL9EU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggE0TbuMU6uEHFO7a1OsggLn7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjMuMS4xMDJXQYxMYXZmNjMuMS4xMDJEiYhAj0AAAAAAABZUrmvZrgEAAAAAAABQ14EBc8WIvcs6BhQk9ZKcgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QdzWUA4JKwggHguoIBDpqBAlWwhFW5gQFV7oEA7AEAAAAAAAACAAASVMNn+nNzn2PAgGfImUWjh0VOQ09ERVJEh4xMYXZmNjMuMS4xMDJzc9VjwItjxYi9yzoGFCT1kmfIoEWjh0VOQ09ERVJEh5NMYXZjNjMuMS4xMDIgbGlidnB4Z8ihRaOIRFVSQVRJT05Eh5MwMDowMDowMS4wMDAwMDAwMDAAH0O2dUEu54EAo0D8gQAAgHAdAJ0BKuABDgEARwiFhYiFhIgCAgAGFgYde3Nk5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5w9k5vAA/mgAo6qBAfQAUQQABxDkABgAGFgv9Bf6BgYL/QMACIAEABQLapMFC9ZNEwb7EgAcU7trkbuPs4EAt4r3gQHxggGz8IED',
 };
 const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="750"><rect width="600" height="750" fill="gray"/></svg>';
 
-const engine = process.env.ENGINE || 'chromium';
 let base;
 // A page with its chat open; a file of the stash takes `wait` ms to come, `history` is what the server has of the chat,
 // and without `player` the video player does not load
@@ -150,6 +150,13 @@ const TESTS = {
                 await page.waitForFunction(
                     () => document.querySelector('#zp-chat-messages .vjs-big-play-button') && document.querySelector('#zp-chat-messages video').videoWidth,
                 );
+                // The player takes the clip's shape a moment after the browser knows it; one that never does is named below
+                const shaped = () => {
+                    const { width, height } = document.querySelector('#zp-chat-messages div.video-js').getBoundingClientRect(),
+                        { videoWidth, videoHeight } = document.querySelector('#zp-chat-messages video');
+                    return Math.abs(width / height - videoWidth / videoHeight) < 0.02;
+                };
+                await page.waitForFunction(shaped, null, { timeout: 5000 }).catch(() => {});
                 await settled(page);
                 const look = () =>
                     page.evaluate(() => {
@@ -364,8 +371,7 @@ const TESTS = {
 void (async () => {
     const server = await serve();
     base = `http://127.0.0.1:${server.address().port}`;
-    const options = { channel: 'chromium', executablePath: process.env.PW_CHROMIUM || undefined, args: ['--disable-3d-apis'] };
-    const browser = await playwright[engine].launch(engine === 'chromium' ? options : {});
+    const browser = await launch();
     let failed = 0,
         ran = 0;
     for (const [name, test] of Object.entries(TESTS)) {
