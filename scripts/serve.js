@@ -32,7 +32,8 @@ const TYPES = {
 };
 const file = (p) => {
     try {
-        return fs.statSync(p).isFile() && !path.basename(p).startsWith('.') ? p : null;
+        const s = fs.statSync(p);
+        return s.isFile() && !path.basename(p).startsWith('.') ? { path: p, size: s.size } : null;
     } catch {
         return null;
     }
@@ -69,10 +70,21 @@ function handle(req, res) {
         return moved(clean.split('/').map(encodeURIComponent).join('/') || '/');
     }
     const hit = file(asked) ?? file(path.join(asked, 'index.html')) ?? (site.cleanUrls && !p.endsWith('.html') ? file(`${asked}.html`) : null);
-    const found = hit !== NOT_FOUND ? hit : null;
-    res.writeHead(found ? 200 : 404, { 'content-type': TYPES[path.extname(found ?? NOT_FOUND)] ?? 'application/octet-stream' });
+    const found = hit?.path !== NOT_FOUND ? hit : null;
+    const sent = found?.path ?? NOT_FOUND;
+    const type = { 'content-type': TYPES[path.extname(sent)] ?? 'application/octet-stream' };
+    // One range of a file, as Firebase answers it: Safari plays no MP4 from a server that sends it whole
+    const range = found && /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '');
+    let part;
+    if (range) {
+        const start = +range[1];
+        const end = Math.min(range[2] === '' ? Infinity : +range[2], found.size - 1);
+        if (start <= end) part = { start, end };
+    }
+    if (part) res.writeHead(206, { ...type, 'content-range': `bytes ${part.start}-${part.end}/${found.size}` });
+    else res.writeHead(found ? 200 : 404, type);
     // A file gone or rewritten since it was found (an editor's save, memes:convert) ends this response, not the server
-    pipeline(fs.createReadStream(found ?? NOT_FOUND), res, () => {});
+    pipeline(fs.createReadStream(sent, part), res, () => {});
 }
 
 // Resolves with the server once it listens (port 0: any free one)
