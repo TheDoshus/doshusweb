@@ -687,7 +687,7 @@ function buildHTML(name, tagline, css, wallpapers, baseKey) {
   
   return `<!DOCTYPE HTML>
 <html lang="en">
-<head>
+<head><script async src="https://www.googletagmanager.com/gtag/js?id=G-KQ1RGHNMZG"></script><script>function gtag(){dataLayer.push(arguments)}window.dataLayer=window.dataLayer||[],gtag("js",new Date),gtag("config","G-KQ1RGHNMZG");</script>
 \t<title>${name} - Generated Printmon</title>
 \t<meta charset="UTF-8">
 \t<link rel="icon" type="image/png" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎨</text></svg>">

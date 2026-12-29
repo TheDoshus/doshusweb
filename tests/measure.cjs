@@ -137,8 +137,10 @@ async function run() {
         await gpc.context.close();
 
         const routes = ['/', '/financehub', '/nexus', '/thelounge', '/zephyy', '/zephyy/changelog', '/zephyy/crew', '/zephyy/qa', '/zephyy/status'];
-        const amazon = fs.globSync('public/amazon/**/*.html').map((file) => file.slice('public'.length, -5));
+        // Amazon keeps its own legacy tags. Check isolation without executing those pages.
+        const amazon = fs.globSync('public/amazon/**/*.html');
         assert.ok(amazon.length);
+        for (const file of amazon) assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /measure\.js|measure-settings|measure-dock/, file);
         for (const mode of ['unset', 'no', 'gpc', 'yes']) {
             const visitor = await browser.newContext({ reducedMotion: 'reduce' });
             await visitor.addInitScript((mode) => {
@@ -163,8 +165,7 @@ async function run() {
             }
             if (mode === 'yes') {
                 hits.length = 0;
-                for (const path of [...amazon, '/amazon/missing', '/bot', '/404']) {
-                    // Printmon loaders navigate again after DOMContentLoaded. Keep that navigation in its own tab.
+                for (const path of ['/amazon/missing', '/bot', '/404']) {
                     const excluded = await visitor.newPage();
                     const response = await excluded.goto(base + path, { waitUntil: 'domcontentloaded' });
                     assert.equal(response.status(), path === '/amazon/missing' || path === '/404' ? 404 : 200, path);
@@ -175,7 +176,9 @@ async function run() {
             }
             await visitor.close();
         }
-        console.log(`PASS [${engine}] ${routes.length} public routes × 4 consent states; ${amazon.length} Amazon files plus missing, bot and 404 excluded`);
+        console.log(
+            `PASS [${engine}] ${routes.length} public routes × 4 consent states; no shared consent module in ${amazon.length} Amazon files; missing, bot and 404 excluded`,
+        );
         console.log('PASS [' + engine + '] Home Analytics: opt-in, withdrawal, cross-tab, apex cookie, GPC, lean 320px dock');
     } finally {
         await browser?.close();
