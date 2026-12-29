@@ -1,38 +1,35 @@
 /* CTA Popup Box: a <dialog> (shared.css covers the screen with it); the page behind it holds still while it's open, and a
    card taller than the screen (a phone on its side) scrolls from its top */
-.ctaPopup { box-sizing: border-box; background: oklch(var(--space-oled) / .5); backdrop-filter: blur(10px); animation: fadeIn 0.3s ease; padding: clamp(1rem, 4dvh, 2.5rem) 1rem; }
+.ctaPopup { box-sizing: border-box; background: transparent; padding: clamp(1rem, 4dvh, 2.5rem) 1rem; }
+.ctaPopup::backdrop { background: oklch(var(--space-oled) / 0.5); backdrop-filter: blur(6px); }
+body:is(.zp-motion-throttled, :has(.board[data-board="home"].is-lean)) .ctaPopup::backdrop { backdrop-filter: none; }
 .ctaPopup[open] { display: flex; justify-content: center; align-items: center; align-items: safe center; } /* plain center first, for a browser without safe */
 body:has(> .ctaPopup[open]) { overflow: hidden; }
-@keyframes fadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
-}
 .ctaPopup-content {
-    background: oklch(var(--star-white) / 0.03);
-    backdrop-filter: blur(30px);
     position: relative;
-    animation: slideUp 0.3s ease;
-    box-shadow: 0 20px 60px oklch(var(--space-oled) / .5);
-    border: 2px solid oklch(var(--accent-crypto) / 0.3);
-    border-radius: 20px;
     padding: 1.85rem 1.75rem 1.5rem;
     max-width: 560px;
     max-height: calc(100dvh - 3rem);
     overflow-y: auto;
     width: 90%;
 }
-@keyframes slideUp {
-    from { transform: translateY(50px); opacity: 0; }
-    to { transform: translateY(0); opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+    body:not(.zp-motion-throttled) .ctaPopup-content { animation: dialog-rise 0.3s ease; }
+    @keyframes dialog-rise { from { transform: translateY(1rem); opacity: 0; } }
 }
 .ctaPopup-close {
-    background: none; position: absolute; top: 1rem; right: 1rem; border: none; display: flex; align-items: center; justify-content: center; transition: all 0.3s ease; cursor: pointer;
-    color: var(--text-main);
-    font-size: 2rem;
+    position: absolute; top: 1rem; right: 1rem; display: grid; place-items: center; padding: 0; cursor: pointer;
+    font: 2rem/1 var(--font-body);
     width: 40px; height: 40px;
-    border-radius: 50%;
 }
-.ctaPopup-close:hover { background: oklch(var(--accent-crypto) / 0.2); transform: rotate(90deg); }
+:is(.ctaPopup-close, .social-carousel > button) {
+    border-radius: 50%; --glass-rim-alpha: 0.18;
+    --glass-shadow: 0 4px 10px oklch(var(--space-oled) / 0.32);
+}
+:is(.ctaPopup-close, .social-carousel > button:enabled):hover {
+    border-color: oklch(var(--star-white) / 0.72); background: oklch(var(--accent, var(--accent-crypto)) / 0.58);
+}
+body:has(.board[data-board="home"].is-lean) :is(.ctaPopup, .hero > .glass-controls) { --glass-blur: none; }
 .ctaPopup-title {
     font-size: clamp(1.35rem, 4vw, 1.85rem);
     line-height: 1.2;
@@ -44,39 +41,25 @@ body:has(> .ctaPopup[open]) { overflow: hidden; }
 }
 .ctaPopup-buttons {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.7rem;
 }
 .ctaPopup-btn {
-    cursor: pointer; transition: all 0.3s ease; text-align: center;
-    padding: 0.85rem 1.1rem;
+    cursor: pointer; text-align: center;
+    padding: 0.85rem clamp(0.4rem, 2vw, 1.1rem);
     font-size: clamp(0.92rem, 2.2vw, 1rem);
-    background: oklch(var(--accent-crypto) / 0.15);
-    border: 2px solid oklch(var(--accent-crypto) / 0.3);
-    color: var(--text-main);
     border-radius: 13px;
     font-weight: 500;
 }
-.ctaPopup-btn:hover {
-    background: oklch(var(--accent-crypto) / 0.3);
-    border-color: oklch(var(--accent-crypto));
-    transform: translateY(-2px);
-    box-shadow: 0 5px 20px oklch(var(--accent-crypto) / 0.4);
-}
-.ctaPopup-btn:active { transform: translateY(-2px) scale(0.98); }
-
-/* Homepage nav footer spacing (only inside #ctaPopup) */
-@media (max-width: 480px) {
-    .ctaPopup-buttons { grid-template-columns: 1fr; }
-}
+.hero .glass-tile { --glass-edge: 1; --glass-rim-alpha: 0.24; border-width: 2px; }
+@media (max-width: 480px) { .ctaPopup-content { padding-inline: 0.9rem; width: 100%; } }
 
 /* ─── DISCORD WIDGET MODAL ─── */
-.discord-popup-content { max-width: 680px; max-height: 92dvh; overflow-y: auto; border-color: oklch(var(--accent-discord) / 0.35); }
+.discord-popup-content { --accent: var(--accent-discord); max-width: 680px; max-height: 92dvh; }
 .discord-popup-content .ctaPopup-title {
     background: linear-gradient(45deg, oklch(var(--accent-discord)), oklch(var(--accent-crypto)), oklch(var(--accent-taxes)));
     -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
 }
-.discord-popup-content .ctaPopup-close:hover { background: oklch(var(--accent-discord) / 0.2); }
 .discord-popup-body { display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
     gap: 1.5rem;
 }
@@ -136,21 +119,21 @@ body:has(> .ctaPopup[open]) { overflow: hidden; }
    as it sat past the boxes' edges. Its inset is off the board's width, not its cells', so a visitor
    who resizes it makes the card itself wider or narrower (UI-SPEC § --board-w) */
 .panel.home-card {
-    background: oklch(var(--space-oled) / 0.02);
-    backdrop-filter: blur(6px);
-    border: 1px solid oklch(var(--star-white) / 0.05);
-    border-radius: 20px;
-    box-shadow: 0 8px 32px oklch(var(--star-white) / 0.05);
+    --glass-nebula: 0.54 0.27 292; /* approved shelf tint; tile edges still follow the board accent */
+    --dock-pad: clamp(0.875rem, 3.5%, 2rem);
     --inset: max(-1rem, (var(--board-w) * 20 / 24 - 900px) / 2 - var(--gutter));
 }
 @media (max-width: 1080px) { .panel.home-card { --inset: max(-1rem, (var(--board-w) - 900px) / 2 - var(--gutter)); } }
 @media (max-width: 640px) { .panel.home-card { --inset: -0.5rem; } }
-.panel.home-card > .panel-head { padding: clamp(2rem, 5vw, 3rem) clamp(2rem, 5vw, 3rem) 0; }
-.panel.home-card > .panel-body { gap: 0; padding: 2rem clamp(2rem, 5vw, 3rem) clamp(2rem, 5vw, 3rem); }
-.panel.home-card > .panel-head > h2 { font-size: clamp(1.8rem, 5vw, 2.5rem); justify-self: center; text-align: center; }
+.panel.home-card:is(.is-holding, .is-dragging, .is-resizing) {
+    box-shadow: var(--glass-rim), 0 0 1.75rem oklch(var(--glass-nebula) / 0.45);
+}
+.panel.home-card > .panel-head { padding: clamp(1rem, 3%, 1.625rem) var(--dock-pad) 0; }
+/* Center surplus height without changing the natural height Fit measures. */
+.panel.home-card > .panel-body { justify-content: safe center; gap: 0; padding: 0.25rem var(--dock-pad) 1rem; }
+.panel.home-card > .panel-head > h2 { font-size: clamp(1.25rem, 5cqi, 2.5rem); justify-self: center; text-align: center; }
 /* A centered title centers on the panel: a spacer as wide as the tools at the head's end balances them */
-.panel:is(.home-card, .home-box) > .panel-head::before { content: ''; width: 4.5rem; }
-.panel.home-box > .panel-head::before { display: none; }
+.home-card > .panel-head::before { content: ''; width: 4.5rem; }
 
 /* The boxes: Amazonian, Lounge and Finance, each in its own accent */
 .panel.home-box {
@@ -161,7 +144,7 @@ body:has(> .ctaPopup[open]) { overflow: hidden; }
 }
 @media (hover: hover) { .panel.home-box:hover { border-color: oklch(var(--accent)); box-shadow: 0 10px 40px oklch(var(--accent) / 0.2); } }
 .panel.home-box:is(:has(:focus-visible), .is-holding, .is-dragging, .is-resizing) { border-color: oklch(var(--accent)); box-shadow: 0 10px 40px oklch(var(--accent) / 0.2); }
-.board:is(.is-arranging, .is-lean) .panel:is(.home-card, .home-box) { backdrop-filter: none; } /* board.css's weak-GPU and arranging modes */
+.board:is(.is-arranging, .is-lean) .panel.home-box { backdrop-filter: none; } /* board.css's weak-GPU and arranging modes */
 .panel.home-box > .panel-head { padding: clamp(1.5rem, 4vw, 2rem) clamp(1.5rem, 4vw, 2rem) 0; }
 .panel.home-box > .panel-body { gap: 1rem; padding: 1rem clamp(1.5rem, 4vw, 2rem) clamp(1.5rem, 4vw, 2rem); }
 .panel:is(.home-box, .home-card) > .panel-body { container-name: panel box; }
@@ -254,11 +237,11 @@ body:has(> .ctaPopup[open]) { overflow: hidden; }
 button.social-item { font: inherit; }
 .social-item, .social-item img { -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
 .social-container.is-panning { scroll-snap-type: none; scroll-behavior: auto; }
-.social-carousel { position: relative; width: 100%; }
+.social-carousel { position: relative; width: 100%; --shelf-clearance: clamp(2rem, 4.5cqi, 2.75rem); }
 .social-container {
     display: flex; gap: clamp(0.75rem, 2.5cqi, 1.25rem);
     overflow-x: auto; scrollbar-width: none;
-    padding: 2.5rem 0.625rem;
+    padding: var(--shelf-clearance) 0.625rem calc(var(--shelf-clearance) + 0.5rem);
     scroll-snap-type: x proximity; scroll-padding-inline: 0.625rem;
     mask-image: linear-gradient(to right, oklch(var(--space-oled) / 0), oklch(var(--space-oled)) var(--start, 0px),
         oklch(var(--space-oled)) calc(100% - var(--end, 0px)), oklch(var(--space-oled) / 0));
@@ -268,46 +251,42 @@ button.social-item { font: inherit; }
 .social-container:has(+ .social-next:enabled) { --end: 2rem; }
 .social-container:has(:focus-visible) { mask-image: none; }
 .social-prev, .social-next, .social-progress { display: none; }
+.social-progress:not([hidden]) {
+    display: block; position: absolute; bottom: 0.5rem; left: 50%; translate: -50% 0;
+    width: 56%; height: 3px; border: none; border-radius: 1rem; overflow: hidden;
+    --rail-ink: oklch(var(--star-white) / 0.82);
+    /* Keep a visible origin even when native progress is exactly zero. */
+    appearance: none; background: linear-gradient(to right, var(--rail-ink) 0.5rem, oklch(var(--star-white) / 0.18) 0.5rem);
+}
+.social-progress::-webkit-progress-bar { background: none; }
+.social-progress::-webkit-progress-value { background: var(--rail-ink); border-radius: 1rem; }
+.social-progress::-moz-progress-bar { background: var(--rail-ink); border-radius: 1rem; }
 @media (hover: hover) {
-    /* The panel already supplies 2–3rem of padding. Reserve the balance inside the shelf. */
-    .social-carousel { box-sizing: border-box; padding-inline: 1rem; }
+    /* Both arrow lanes stay reserved even when one end is disabled. */
+    .social-carousel { box-sizing: border-box; padding-inline: clamp(2.625rem, 7cqi, 3.25rem); }
     .social-container, .social-container .social-item { cursor: grab; }
     .social-container.is-panning, .social-container.is-panning .social-item { cursor: grabbing; }
-    .social-progress:not([hidden]) {
-        display: block; position: absolute; bottom: 0.5rem; left: 50%; translate: -50% 0;
-        width: min(6rem, 45%); height: 3px; border: none; border-radius: 1rem; overflow: hidden;
-        appearance: none; background: oklch(var(--star-white) / 0.18);
-    }
-    .social-progress::-webkit-progress-bar { background: none; }
-    .social-progress::-webkit-progress-value { background: oklch(var(--star-white) / 0.82); border-radius: 1rem; }
-    .social-progress::-moz-progress-bar { background: oklch(var(--star-white) / 0.82); border-radius: 1rem; }
     .social-carousel > button:enabled {
-        display: grid; place-items: center; position: absolute; top: 50%; translate: 0 -50%;
-        width: 2.375rem; height: 2.375rem; padding: 0; cursor: pointer;
-        border: 1px solid oklch(var(--star-white) / 0.3); border-radius: 50%; color: var(--text-main);
-        background: linear-gradient(oklch(var(--star-white) / 0.16), oklch(var(--accent) / 0.22)), oklch(var(--space-oled) / 0.55);
-        box-shadow: inset 0 1px 0 oklch(var(--star-white) / 0.18), 0 4px 10px oklch(var(--space-oled) / 0.32);
+        display: grid; place-items: center; position: absolute; top: calc(50% - 0.25rem); translate: 0 -50%;
+        width: clamp(2rem, 6cqi, 2.375rem); aspect-ratio: 1; padding: 0; cursor: pointer;
     }
-    .social-prev { right: calc(100% - 0.625rem); }
-    .social-next { left: calc(100% - 0.625rem); }
+    .social-prev { left: 0; }
+    .social-next { right: 0; }
     .social-carousel > button::before {
         content: ''; width: 0.55rem; height: 0.55rem; border: solid currentColor; border-width: 2px 2px 0 0; rotate: 45deg;
     }
     .social-carousel > .social-prev::before { rotate: 225deg; }
-    .social-carousel > button:enabled:hover { border-color: oklch(var(--star-white) / 0.72); background: oklch(var(--accent) / 0.58); }
-    .social-item:is(:hover, :focus-visible) { border-color: oklch(var(--accent) / 0.9); box-shadow: inset 0 1px 0 oklch(var(--star-white) / 0.22), 0 6px 18px oklch(var(--accent) / 0.26); }
 }
 .social-item {
-    flex: 0 0 clamp(7rem, 19cqi, 9rem); scroll-snap-align: start;
-    display: flex; flex-direction: column; align-items: center; gap: 0.85rem;
-    padding: 2.25rem 0.5rem; text-decoration: none; color: var(--text-main);
-    border-radius: 1.1rem; border: 1px solid oklch(var(--accent) / 0.65);
-    background: radial-gradient(ellipse at 50% 38%, oklch(var(--brand-purple) / 0.32), oklch(var(--brand-purple) / 0) 65%),
-        linear-gradient(155deg, oklch(var(--accent) / 0.28), oklch(var(--space-oled) / 0.24)), oklch(var(--space-oled) / 0.56);
-    box-shadow: inset 0 1px 0 oklch(var(--star-white) / 0.14), 0 6px 12px oklch(var(--space-oled) / 0.38);
+    --glass-rise: translateY(-8px) scale(1.04);
+    --glass-drift: social-drift 4s ease-in-out infinite;
+    flex: 0 0 clamp(6.5rem, 19cqi, 9rem); scroll-snap-align: start;
+    display: flex; flex-direction: column; align-items: center; gap: clamp(0.55rem, 1.8cqi, 0.85rem);
+    padding: clamp(1.25rem, 4.1cqi, 2.25rem) 0.5rem; text-decoration: none;
+    border-radius: 1.1rem;
 }
 .social-icon {
-    display: grid; place-items: center; width: clamp(3rem, 8cqi, 3.75rem); aspect-ratio: 1;
+    display: grid; place-items: center; width: clamp(2.75rem, 8cqi, 3.75rem); aspect-ratio: 1;
     border-radius: 32%; background: oklch(var(--accent) / 0.22);
     box-shadow: inset 0 1px 0 oklch(var(--star-white) / 0.14);
 }
@@ -317,16 +296,9 @@ button.social-item { font: inherit; }
 @media (prefers-reduced-motion: no-preference) {
     .social-container { scroll-behavior: smooth; }
     @keyframes social-drift { 50% { translate: 0 -5px; } }
-    .social-item:focus-visible .social-icon { animation: social-drift 3.6s ease-in-out infinite; }
-    .social-item, .social-icon { transition: transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1); }
-    @media (hover: hover) {
-        .social-item:hover { transform: translateY(-5px) scale(1.025); }
-        .social-item:hover .social-icon { transform: scale(1.09); animation: social-drift 3.6s ease-in-out infinite; }
-    }
-    .social-item:active { transform: scale(0.94); transition-duration: 90ms; }
 }
 .social-name {
-    font-size: clamp(0.9rem, 2.5vw, 1rem);
+    font-size: clamp(0.85rem, 2.3cqi, 1rem);
     font-weight: 500;
     opacity: 0.9;
 }
@@ -537,7 +509,6 @@ button.social-item { font: inherit; }
    body, container `box`, so its blocks' content flips with it too), flipping where it did: a box's
    body is 770px across at a 900px window and 468px at 550
    (UI-SPEC § Converting a page) */
-@container box (max-width: 776.5px) { .social-container { padding-block: 2rem; } }
 @container box (max-width: 770.5px) {
     .button-group { flex-direction: column; }
     .pillBtn { width: 100%; }
@@ -551,7 +522,6 @@ button.social-item { font: inherit; }
 }
 
 @container box (max-width: 468.5px) {
-    .social-item { flex-basis: 6.75rem; padding-block: 1.75rem; }
     .credit-card-item { flex: 0 0 120px; width: 120px; min-width: 120px; }
     .card-title { font-size: 0.65rem; min-height: 2rem; }
 }

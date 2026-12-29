@@ -78,7 +78,7 @@ function initSocialShelf() {
         if (atStart && prev.matches(':focus-visible')) shelf.firstElementChild?.focus({ preventScroll: true });
         if (atEnd && next.matches(':focus-visible')) shelf.lastElementChild?.focus({ preventScroll: true });
         progress.hidden = atStart && atEnd;
-        progress.value = (shelf.scrollLeft + shelf.clientWidth) / shelf.scrollWidth || 0;
+        progress.value = atStart ? 0 : atEnd ? 1 : shelf.scrollLeft / (shelf.scrollWidth - shelf.clientWidth);
         prev.disabled = atStart;
         next.disabled = atEnd;
     }

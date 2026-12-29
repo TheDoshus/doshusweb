@@ -88,11 +88,13 @@
 .hero > .board-bar { margin-top: 1.5rem; }
 .board-bar[hidden] { display: none; }
 .board-bar button, .board-menu button {
-    font: var(--fs-s) var(--font-mono); color: var(--text-main); cursor: pointer;
-    padding: var(--sp-xs) var(--sp-s); border-radius: var(--r-s);
-    background: oklch(var(--space-oled) / 0.5); border: 1px solid oklch(var(--accent-crypto) / 0.4);
+    color: var(--text-main); cursor: pointer; padding: var(--sp-xs) var(--sp-s);
 }
-.board-bar button:hover, .board-menu button:hover { border-color: oklch(var(--accent-crypto)); }
+.board-bar:not(.glass-controls) button, .board-menu button {
+    font: var(--fs-s) var(--font-mono);
+    border-radius: var(--r-s); background: oklch(var(--space-oled) / 0.5); border: 1px solid oklch(var(--accent-crypto) / 0.4);
+}
+.board-bar:not(.glass-controls) button:hover, .board-menu button:hover { border-color: oklch(var(--accent-crypto)); }
 .board-menu { margin: auto; /* a popover centers by margin: auto, which a page's * { margin: 0 } reset zeroes */
     padding: var(--sp-m); border-radius: var(--r-l); color: var(--text-main);
     background: oklch(var(--space-oled) / 0.85); backdrop-filter: blur(12px);
