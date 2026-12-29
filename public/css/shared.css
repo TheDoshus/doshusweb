@@ -261,17 +261,71 @@ dialog::backdrop { background: transparent; }
     margin-bottom: 2rem;
 }
 
-.cta-button { 
+/* Glass primitives. Resolve the nebula on each surface so nested accents work. */
+:is(.glass-dock, .glass-tile) { --glass-smoke: oklch(var(--space-oled) / 0.33); }
+:is(.glass-dock, .board > .panel.glass-dock) {
+    --glass-rim: inset 0 1px 0 oklch(var(--star-white) / 0.12);
+    --glass-wash: var(--glass-nebula, var(--accent, var(--accent-crypto)));
+    background: radial-gradient(ellipse at 18% 25%, oklch(var(--glass-wash) / 0.16), transparent 66%),
+        radial-gradient(ellipse at 82% 100%, oklch(var(--glass-wash) / 0.10), transparent 60%), var(--glass-smoke);
+    backdrop-filter: var(--glass-blur, blur(6px));
+    border: 1px solid oklch(var(--star-white) / 0.14);
+    border-radius: 20px;
+    box-shadow: var(--glass-rim), 0 8px 32px oklch(var(--space-oled) / 0.18);
+}
+.glass-tile {
+    --glass-ink: var(--accent, var(--accent-crypto));
+    --glass-wash: var(--glass-nebula, var(--glass-ink));
+    background: radial-gradient(ellipse at 50% 38%, oklch(var(--glass-wash) / 0.2), oklch(var(--glass-wash) / 0.01) 65%),
+        linear-gradient(155deg, oklch(var(--glass-ink) / 0.28), oklch(var(--space-oled) / 0.05)), var(--glass-smoke);
+    border: 1px solid oklch(var(--glass-ink) / var(--glass-edge, 0.65));
+    color: var(--text-main);
+    box-shadow: inset 0 1px 0 oklch(var(--star-white) / var(--glass-rim-alpha, 0.14)), var(--glass-shadow, 0 6px 12px oklch(var(--space-oled) / 0.38));
+}
+.glass-lift { position: relative; }
+.glass-lift::after {
+    content: ''; position: absolute; inset: 100% 4% auto; height: 1.5rem; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 0%, oklch(var(--glass-ink) / 0.45), oklch(var(--glass-ink) / 0) 72%);
+    opacity: var(--glass-lit, 0);
+}
+.glass-lift:focus-visible { --glass-lit: 1; border-color: oklch(var(--glass-ink) / 0.95); }
+@media (hover: hover) {
+    .glass-lift:hover { --glass-lit: 1; border-color: oklch(var(--glass-ink) / 0.95); }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .glass-lift { transition: transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+    .glass-lift::after { transition: opacity 200ms ease; }
+    .glass-lift:focus-visible { transform: var(--glass-rise, translateY(-3px)); animation: var(--glass-drift, none); }
+    @media (hover: hover) {
+        .glass-lift:hover { transform: var(--glass-rise, translateY(-3px)); animation: var(--glass-drift, none); }
+    }
+    .glass-lift:active { transform: scale(0.95); animation: none; transition-duration: 90ms; }
+}
+.glass-controls > button {
+    --glass-ink: var(--accent, var(--accent-crypto));
+    font: 500 var(--fs-s) var(--font-body);
+    border: 1px solid oklch(var(--glass-ink) / 0.32); border-radius: 999px;
+    background: oklch(var(--space-oled) / 0.38);
+    box-shadow: inset 0 1px 0 oklch(var(--star-white) / 0.10);
+    backdrop-filter: var(--glass-blur, blur(6px));
+}
+.glass-controls > button:is(:hover, :focus-visible, [aria-pressed="true"]) { border-color: oklch(var(--glass-ink) / 0.9); }
+:is(.is-lean, .zp-motion-throttled, .is-arranging) { --glass-blur: none; }
+:is(.is-lean, .zp-motion-throttled) .glass-lift { --glass-drift: none; }
+
+.cta-button {
     cursor: pointer; text-decoration: none; border-radius: 50px; padding: 1rem 2rem;
     font-family: var(--font-card);
     font-size: clamp(1rem, 3vw, 1.1rem);
+    display: inline-block;
+}
+.cta-button:not(.glass-tile) {
     background: oklch(var(--accent-crypto) / 0.2);
     border: 2px solid oklch(var(--accent-crypto));
     color: var(--text-main);
     transition: all 0.3s ease;
-    display: inline-block;
 }
-.cta-button:hover {
+.cta-button:not(.glass-tile):hover {
     background: oklch(var(--accent-crypto) / 0.4);
     box-shadow: 0 0 30px oklch(var(--accent-crypto) / 0.6);
     transform: translateY(-3px);
@@ -326,7 +380,43 @@ dialog::backdrop { background: transparent; }
     border-top: 1px solid oklch(var(--accent-crypto) / 0.2);
 }
 .sticky-footer.footer-hidden { transform: translateY(100%); }
-.footer-copyright { font-size: 0.8rem; opacity: 0.6; color: var(--text-main); }
+.sticky-footer.footer-hidden:has(.measure-dock:not([inert]), .measure-settings:focus-visible) { transform: none; }
+.measure-credit { display: inline-flex; align-items: center; gap: 0.45rem; }
+.measure-credit .footer-copyright::after { content: ' ·'; margin-left: 0.25rem; }
+.measure-footer { position: relative; text-align: center; }
+.measure-dock {
+    --dock-gap: 0.875rem;
+    --gutter: max(0.75rem, env(safe-area-inset-left), env(safe-area-inset-right));
+    position: absolute; left: max(var(--gutter), 1.5rem); bottom: calc(100% + var(--dock-gap)); z-index: 999;
+    width: 23rem; max-height: calc(100dvh - 8rem); overflow: auto;
+    padding: 0.85rem 1rem 1rem; text-align: start; color: var(--text-main); font: 500 var(--fs-s)/1.5 var(--font-body);
+    --glass-smoke: oklch(var(--space-oled) / 0.95);
+}
+/* The profile credit is in flow. Only its unsolicited notice needs a viewport anchor. */
+.measure-footer .measure-dock:has(small[hidden]) { position: fixed; bottom: max(var(--dock-gap), env(safe-area-inset-bottom)); }
+body:has(.board.is-lean) .measure-dock { --glass-blur: none; }
+.measure-dock[inert] { visibility: hidden; opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+    .measure-dock, .measure-dock * { transition-property: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .measure-dock { transition: opacity 180ms ease, transform 180ms ease, visibility 180ms; }
+    .measure-dock[inert] { transform: translateY(8px); }
+    @starting-style { .measure-dock:not([inert]) { opacity: 0; transform: translateY(8px); } }
+}
+.measure-dock header { display: flex; align-items: center; justify-content: space-between; font-size: 1rem; }
+.measure-dock button { cursor: pointer; color: var(--text-main); }
+.measure-dock .glass-tile { display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border-radius: 50%; --glass-rim-alpha: 0.18; }
+.measure-cross { width: 1.25rem; height: 1.25rem; }
+.measure-dock .glass-tile:hover { border-color: oklch(var(--star-white) / 0.72); }
+.measure-dock p { margin: 0.4rem 0 0; font-size: 0.9rem; }
+.measure-dock small:not([hidden]) { display: block; margin-top: 0.65rem; color: var(--text-muted); font-size: var(--fs-s); }
+.measure-actions:not([hidden]) { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.8rem; }
+.measure-actions > button { min-height: 2.75rem; padding: 0 1rem; }
+.measure-actions .measure-allow { background: oklch(var(--accent-crypto) / 0.28); }
+.measure-settings { background: none; border: 0; padding: 0; min-height: 2rem; font-family: inherit; cursor: pointer; }
+.measure-settings:is(:hover, :focus-visible) { color: oklch(var(--accent, var(--accent-crypto))); opacity: 1; }
+.measure-settings, .footer-copyright { font-size: 0.8rem; opacity: 0.6; color: var(--text-main); }
 .footer-nav { display: flex;
     gap: 1.5rem;
 }
@@ -346,10 +436,11 @@ dialog::backdrop { background: transparent; }
     .hero { padding: 1rem; }
     .cta-button { padding: 0.8rem 1.5rem; }
 
+    .measure-dock { inset-inline: var(--gutter); width: auto; }
     .sticky-footer { flex-direction: column; gap: 0.3rem; padding: 0.5rem 1rem; }
     .footer-nav { gap: 1rem; }
     .footer-nav a { font-size: 0.8rem; }
-    .footer-copyright { display: none }
+    .sticky-footer > .footer-copyright { display: none }
 }
 /* In a board panel the grid answers to the panel's width, not the window's (after the window's
    rules, so it wins over them) */

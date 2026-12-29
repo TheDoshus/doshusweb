@@ -179,6 +179,17 @@ these or a host stylesheet on top.
 | `--sp-*`, `--r-*`, `--fs-*`, `--font-mono`, `--font-title` | Spacing, radius and type scales |
 | Panel surface, snap field, ghost colors | The host's own styles for `.panel`, `.board::before`, `.board-ghost` |
 
+### Shared glass (opt-in)
+
+“Where I hide” is the reference. In `public/css/shared.css`, use `.glass-dock` for smoked glass, hairline, rim and nebula; `.glass-tile` for the backlit interactive face. Both follow the nearest `--accent` (site purple fallback); `--glass-nebula` is an optional raw OKLCH triple for a deliberate wash tint. Add `.glass-lift` for spring lift, glow and press, or `.glass-controls` on a board bar for quiet pills. Size and layout stay with the host; `.is-lean` drops blur and drift, and reduced motion drops animated lift/press. Opt in instead of copying gradients.
+
+### Home showcase follow-up (planned, after Home polish review)
+
+1. **Lounge prototype only.** Keep the Home board panel as a glass teaser with 1–2 lightweight highlights and a real `<a href="/thelounge">Explore →</a>`. Enhance ordinary clicks only outside `data-board-edit`; leave modified clicks and no-JS navigation alone. One native `dialog.showcase` picks up the opening section’s accent. Back/Escape restore focus and the exact page scroll position; “Open full page ↗” links to the standalone page. Chapters use native horizontal snap/swipe, previous/next buttons, arrow keys and the shelf’s thin position rail. Translate vertical mouse-wheel input only over the open chapter track; don’t steal scrolling from chapter controls or embeds. Defer the Lounge Spotify player until open; keep Finance/CoinGecko and Amazonian untouched for this preview. Verify initial network requests, touch, mouse, keyboard and Edit mode.
+2. **Privacy.** Home, Finance Hub, Nexus, Lounge and Zephyy’s profile and subpages load `/js/measure.js` after `main.js`. One `.glass-dock` notice tucks away on scroll without consenting. The muted “· Privacy” trigger beside the copyright opens the same controls above the footer (Escape, outside click or ×). The card uses equal safe gutters through 550px and a 23rem desktop cap. Both `.glass-controls` choices keep equal text contrast; only Allow adds a violet tint. Only motion-enabled visitors get the fade and slide. Only Allow loads Google Analytics; GPC overrides it. Board layouts and third-party embeds are independent. No static tags on these nine routes. Leave `public/amazon/` and its existing tags untouched. Errors, redirects and fragments have no consent UI or loader.
+3. **Loader, separate review.** Inline SVG on an OKLCH cosmic canvas, no new asset requests or minimum wait. Dismiss once DOM, first board layout and critical fonts are ready, capped at 1.5s. No blocking with scripts off or failed; no pulse under reduced motion. Verify cached, throttled and failed-font loads.
+4. **Rollout after Lounge approval.** Adopt the shell one section at a time for Amazonian Spot and Finance. While doing so, remove proven-dead overrides and check `#lounge p`, `.site-card` padding and `display: ruby` against real consumers. Update this spec, test changed behavior, record diff counts and verify a preview per step.
+
 ## Roadmap
 
 1. **Inner sections:** groups and folds reorder within a panel and move between panels, with

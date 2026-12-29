@@ -2673,7 +2673,7 @@ const TESTS = {
                     await sleep(30);
                 }
             await sleep(1600);
-            assert.deepEqual(await cells(page, 'amazonian'), [1, 59, 24, 17], 'Amazonian narrowed and widened by keys, gliding');
+            assert.deepEqual(await cells(page, 'amazonian'), [1, 71, 24, 17], 'Amazonian narrowed and widened by keys, gliding');
             // Collapsed, its ▾ turns as it did: measuring it lands only what can change a size
             await page.click('#amazonian > .panel-head .panel-collapse', { force: true });
             assert.ok(
@@ -3016,6 +3016,48 @@ const TESTS = {
             `narrowed: rows ${stack}`,
         );
         return all.concat(errors);
+    },
+    async 'Home: Reset leaves the layout pills behind the native dialog backdrop'(browser) {
+        const { ctx, page, errors } = await open(browser, WIDE, { path: '/' });
+        const bar = page.locator('[data-board-bar="home"]');
+        const edit = bar.getByRole('button', { name: 'Edit layout' });
+        const reset = bar.locator('.board-reset');
+        await page.locator('#fin-chart > .panel-grab .panel-close').click({ force: true });
+        assert.equal(await reset.innerText(), 'Reset layout');
+        await reset.click();
+        assert.equal(await reset.innerText(), 'Undo reset');
+        assert.equal(await edit.innerText(), 'Edit layout');
+        const trigger = page.locator('#openctaPopup');
+        await trigger.click();
+        const cta = page.locator('#ctaPopup');
+        assert.ok(await cta.evaluate((d) => d.matches(':modal')));
+        assert.match(await cta.evaluate((d) => getComputedStyle(d, '::backdrop').backdropFilter), /^blur\(/);
+        assert.equal(await edit.evaluate((b) => getComputedStyle(b).borderRadius), '999px');
+        assert.ok(
+            await edit.evaluate((b) => {
+                const r = b.getBoundingClientRect();
+                return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('dialog')?.id === 'ctaPopup';
+            }),
+        );
+        await cta.getByRole('button', { name: 'Close' }).click();
+        assert.ok(await trigger.evaluate((b) => document.activeElement === b));
+        await page.locator('.board[data-board="home"]').evaluate((board) => board.classList.add('is-lean'));
+        await trigger.click();
+        assert.equal(await cta.evaluate((d) => getComputedStyle(d, '::backdrop').backdropFilter), 'none');
+        await page.keyboard.press('Escape');
+        await page.locator('#discordSocial').click();
+        const discord = page.locator('#discordPopup');
+        for (const dialog of [cta, discord]) {
+            const paint = await dialog.locator('.ctaPopup-close').evaluate((b) => {
+                const s = getComputedStyle(b);
+                return [s.borderRadius, s.borderTopWidth, s.backgroundImage !== 'none'];
+            });
+            assert.deepEqual(paint, ['50%', '1px', true]);
+        }
+        await discord.getByRole('button', { name: 'Close' }).click();
+        assert.equal(await discord.evaluate((d) => d.open), false);
+        await ctx.close();
+        return errors;
     },
     async "Home: the page's Reset puts every box's blocks back too, its Undo puts each back, and a box's own Reset keeps to its box"(browser) {
         const { page, errors } = await open(browser, WIDE, { path: '/' });
@@ -3925,6 +3967,55 @@ const TESTS = {
         }
         return all;
     },
+    async 'Home: the social shelf reflows live and stays centered as its panel grows'(browser) {
+        const { page, errors } = await open(browser, WIDE, { path: '/' });
+        await center(page, 'socials');
+        const shelf = () =>
+            page.locator('#socials').evaluate((panel) => {
+                const rect = (s) => panel.querySelector(s).getBoundingClientRect();
+                const frame = panel.getBoundingClientRect(),
+                    body = rect('.panel-body'),
+                    carousel = rect('.social-carousel');
+                const tile = rect('.social-item'),
+                    next = rect('.social-next'),
+                    rail = rect('.social-progress');
+                const midpoint = (r) => (r.left + r.right) / 2;
+                const promo = document.querySelector('.promo-link').getBoundingClientRect();
+                return {
+                    w: frame.width,
+                    h: frame.height,
+                    tile: tile.width,
+                    center: Math.abs(midpoint(carousel) - midpoint(frame)),
+                    rail: Math.abs(midpoint(rail) - midpoint(frame)),
+                    arrow: Math.abs((tile.top + tile.bottom - next.top - next.bottom) / 2),
+                    space: carousel.top - body.top,
+                    gap: promo.top - frame.bottom,
+                    inside: panel.querySelector('.panel-body').scrollTop,
+                    resizing: panel.classList.contains('is-resizing'),
+                };
+            });
+        const start = await shelf();
+        assert.ok(start.center < 1 && start.rail < 1 && start.arrow < 1 && start.gap >= 96, JSON.stringify(start));
+        const edge = await page.locator('#socials > .panel-edge[data-dir="se"]').boundingBox();
+        const x = edge.x + edge.width / 2,
+            y = edge.y + edge.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x - 220, y + 90, { steps: 8 });
+        await frames(page);
+        const a = await shelf();
+        await page.mouse.move(x - 340, y + 168, { steps: 8 });
+        await frames(page);
+        const b = await shelf();
+        await page.mouse.up();
+        assert.ok(a.resizing && b.resizing && start.w > a.w && a.w > b.w && start.h < a.h && a.h < b.h, JSON.stringify({ start, a, b }));
+        assert.ok(start.tile > a.tile && a.tile > b.tile && b.space - a.space > 24, JSON.stringify({ start, a, b }));
+        assert.ok(
+            [a, b].every((s) => s.center < 1 && s.rail < 1 && s.arrow < 1 && s.inside === 0),
+            JSON.stringify({ a, b }),
+        );
+        return errors;
+    },
     async "Home: a box can't be made smaller than what it holds, and the card's frame follows its cells as it's resized"(browser) {
         const { page, errors } = await open(browser, { viewport: { width: 1440, height: 900 } }, { path: '/' });
         const state = (id) =>
@@ -4005,7 +4096,7 @@ const TESTS = {
         const narrow = presses.at(-1);
         for (let i = 0; i < 24; i++) await page.keyboard.press('ArrowRight'); // wide again, it hugs what it holds again
         await sleep(400);
-        assert.deepEqual(await cells(page, 'amazonian'), [1, 59, 24, 17], 'Amazonian made wide again by keys');
+        assert.deepEqual(await cells(page, 'amazonian'), [1, 71, 24, 17], 'Amazonian made wide again by keys');
         for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown'); // taller than it holds, as asked
         await sleep(400);
         assert.equal((await cells(page, 'amazonian'))[3], 20, 'Amazonian made taller by keys');

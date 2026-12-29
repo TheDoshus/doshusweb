@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><script async src="https://www.googletagmanager.com/gtag/js?id=G-KQ1RGHNMZG"></script>
+<head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Doshus.NET</title>
@@ -48,22 +48,22 @@
     <section class="hero">
         <h1>Welcome to Doshus.NET</h1>
         <p>My Digital HQ</p>
-        <button class="cta-button" id="openctaPopup" data-dialog="ctaPopup">Let's Vibe</button>
-        <!-- The board's Reset / Add widget bar (js/board.js fills it) -->
-        <div data-board-bar="home"></div>
+        <button class="cta-button glass-tile glass-lift" id="openctaPopup" data-dialog="ctaPopup">Let's Vibe</button>
+        <!-- js/board.js adds Edit layout, Reset layout and Add widget here -->
+        <div class="glass-controls" data-board-bar="home"></div>
     </section>
 
     <!-- Navigation Modal -->
     <dialog class="ctaPopup" id="ctaPopup" aria-labelledby="ctaPopupTitle">
-        <div class="ctaPopup-content">
-            <form method="dialog"><button class="ctaPopup-close" aria-label="Close">&times;</button></form>
+        <div class="ctaPopup-content glass-dock">
+            <form method="dialog"><button class="ctaPopup-close glass-tile" aria-label="Close">&times;</button></form>
 
             <h2 class="ctaPopup-title" id="ctaPopupTitle">What's the move?</h2>
             <div class="ctaPopup-buttons">
-                <button class="ctaPopup-btn" data-target="socials">📱 Socials</button>
-                <button class="ctaPopup-btn" data-target="amazonian">📦 Amazonian Spot</button>
-                <button class="ctaPopup-btn" data-target="lounge">🎬 The Lounge</button>
-                <button class="ctaPopup-btn" data-target="finance">💰 Finance Hub</button>
+                <button class="ctaPopup-btn glass-tile glass-lift" data-target="socials">📱 Socials</button>
+                <button class="ctaPopup-btn glass-tile glass-lift" data-target="amazonian">📦 Amazonian Spot</button>
+                <button class="ctaPopup-btn glass-tile glass-lift" data-target="lounge">🎬 The Lounge</button>
+                <button class="ctaPopup-btn glass-tile glass-lift" data-target="finance">💰 Finance Hub</button>
             </div>
             <!-- Zephyy Online Badge -->
             <div class="zephyy-badge-embed"></div>
@@ -75,8 +75,8 @@
 
     <!-- Discord Widget Modal -->
     <dialog class="ctaPopup" id="discordPopup" aria-labelledby="discordPopupTitle">
-        <div class="ctaPopup-content discord-popup-content">
-            <form method="dialog"><button class="ctaPopup-close" aria-label="Close">&times;</button></form>
+        <div class="ctaPopup-content glass-dock discord-popup-content">
+            <form method="dialog"><button class="ctaPopup-close glass-tile" aria-label="Close">&times;</button></form>
             <h2 class="ctaPopup-title" id="discordPopupTitle">Slide Into the Server</h2>
             <div class="discord-popup-body">
                 <div class="discord-widget">
@@ -111,89 +111,91 @@
     <!-- ─── BOARD: everything below the hero, each box a panel (UI-SPEC.md; cells per tier measured from the page before) ─── -->
     <main class="board-wrap">
         <div class="board" data-board="home" data-surface="clear" data-tall>
-            <article class="panel home-card" id="socials" data-x="3" data-y="15" data-w="20" data-h="15" data-mid="1 15 12 14" data-phone="1 14 6 12">
+            <article class="panel home-card glass-dock" id="socials" data-x="3" data-y="15" data-w="20" data-h="12" data-mid="1 15 12 12" data-phone="1 6 6 9">
                 <header class="panel-head"><h2>Where I hide</h2></header>
                 <div class="panel-body">
                     <div class="social-carousel">
+                        <button type="button" class="social-prev glass-tile" aria-label="Previous social links" disabled></button>
                                     <div class="social-container">
 
                                         <!-- Discord (opens widget modal) -->
-                                        <button type="button" class="social-item" id="discordSocial" data-dialog="discordPopup">
+                                        <button type="button" class="social-item glass-tile glass-lift" id="discordSocial" data-dialog="discordPopup">
                                             <div class="social-icon">
-                                                <img src="assets/icons/discordcon.svg" width="800" height="800" loading="lazy" alt="Discord">
+                                                <img src="assets/icons/discordcon.svg" width="800" height="800" loading="lazy" alt="">
                                             </div>
                                             <span class="social-name">Discord</span>
                                         </button>
 
                                         <!-- Email -->
-                                        <a href="mailto:doshusbizz@gmail.com" class="social-item">
+                                        <a href="mailto:doshusbizz@gmail.com" class="social-item glass-tile glass-lift">
                                             <div class="social-icon">
-                                                <img src="assets/icons/emailcon.svg" width="800" height="800" loading="lazy" alt="Email">
+                                                <img src="assets/icons/emailcon.svg" width="800" height="800" loading="lazy" alt="">
                                             </div>
                                             <span class="social-name">Email</span>
                                         </a>
 
                                         <!-- Farcaster -->
-                                        <a href="https://farcaster.xyz/doshus.eth" class="social-item" target="_blank" rel="noreferrer">
+                                        <a href="https://farcaster.xyz/doshus.eth" class="social-item glass-tile glass-lift" target="_blank" rel="noreferrer">
                                             <div class="social-icon">
-                                                <img src="assets/icons/farcastercon.svg" width="2500" height="2500" loading="lazy" alt="Farcaster">
+                                                <img src="assets/icons/farcastercon.svg" width="2500" height="2500" loading="lazy" alt="">
                                             </div>
                                             <span class="social-name">Farcaster</span>
                                         </a>
 
                                         <!-- GitHub -->
-                                        <a href="https://github.com/TheDoshus" class="social-item" target="_blank" rel="noreferrer">
+                                        <a href="https://github.com/TheDoshus" class="social-item glass-tile glass-lift" target="_blank" rel="noreferrer">
                                             <div class="social-icon">
-                                                <img src="assets/icons/githubcon.svg" width="800" height="800" loading="lazy" alt="Github">
+                                                <img src="assets/icons/githubcon.svg" width="800" height="800" loading="lazy" alt="">
                                             </div>
-                                            <span class="social-name">Github</span>
+                                            <span class="social-name">GitHub</span>
                                         </a>
 
                                         <!-- Instagram -->
-                                        <a href="https://www.instagram.com/187_b00ki3" class="social-item" target="_blank" rel="noreferrer">
+                                        <a href="https://www.instagram.com/187_b00ki3" class="social-item glass-tile glass-lift" target="_blank" rel="noreferrer">
                                             <div class="social-icon">
-                                                <img src="assets/icons/instagramcon.svg" width="800" height="800" loading="lazy" alt="Instagram">
+                                                <img src="assets/icons/instagramcon.svg" width="800" height="800" loading="lazy" alt="">
                                             </div>
                                             <span class="social-name">Instagram</span>
                                         </a>
                                         <!-- PlayStation -->
-                                        <a href="https://psnprofiles.com/Doshus2" class="social-item" target="_blank" rel="noreferrer">
+                                        <a href="https://psnprofiles.com/Doshus2" class="social-item glass-tile glass-lift" target="_blank" rel="noreferrer">
                                             <div class="social-icon">
-                                                <img src="assets/icons/playstationcon.svg" width="800" height="800" loading="lazy" alt="PlayStation">
+                                                <img src="assets/icons/playstationcon.svg" width="800" height="800" loading="lazy" alt="">
                                             </div>
                                             <span class="social-name">PlayStation</span>
                                         </a>
 
                                         <!-- Twitch -->
-                                        <a href="https://twitch.tv/doshus2" class="social-item" target="_blank" rel="noreferrer">
+                                        <a href="https://twitch.tv/doshus2" class="social-item glass-tile glass-lift" target="_blank" rel="noreferrer">
                                             <div class="social-icon">
-                                                <img src="assets/icons/twitchcon.svg" width="800" height="800" loading="lazy" alt="Twitch">
+                                                <img src="assets/icons/twitchcon.svg" width="800" height="800" loading="lazy" alt="">
                                             </div>
                                             <span class="social-name">Twitch</span>
                                         </a>
 
                                         <!-- Twitter/X -->
-                                        <a href="https://x.com/DjangoDeBrignac" class="social-item" target="_blank" rel="noreferrer">
+                                        <a href="https://x.com/DjangoDeBrignac" class="social-item glass-tile glass-lift" target="_blank" rel="noreferrer">
                                             <div class="social-icon">
-                                                <img src="assets/icons/Xcon.svg" width="300" height="300" loading="lazy" alt="X">
+                                                <img src="assets/icons/Xcon.svg" width="300" height="300" loading="lazy" alt="">
                                             </div>
                                             <span class="social-name">X</span>
                                         </a>
 
                                         <!-- YouTube -->
-                                        <a href="https://www.youtube.com/@doshus" class="social-item" target="_blank" rel="noreferrer">
+                                        <a href="https://www.youtube.com/@doshus" class="social-item glass-tile glass-lift" target="_blank" rel="noreferrer">
                                             <div class="social-icon">
-                                                <img src="assets/icons/youtubecon.svg" width="800" height="800" loading="lazy" alt="YouTube">
+                                                <img src="assets/icons/youtubecon.svg" width="800" height="800" loading="lazy" alt="">
                                             </div>
                                             <span class="social-name">YouTube</span>
                                         </a>
                                     </div>
-                                </div>
-                    <p class="scroll-hint">← Scroll to explore →</p>
+                        <button type="button" class="social-next glass-tile" aria-label="Next social links" disabled></button>
+                        <progress class="social-progress" aria-label="Social links scroll position" value="0"></progress>
+                    </div>
                 </div>
             </article>
 
-            <aside class="panel promo-panel" id="promo" aria-label="Desert Diamond Auto Detailing" data-x="1" data-y="32" data-w="24" data-h="12" data-mid="1 32 12 12" data-phone="1 28 6 9">
+            <aside class="panel promo-panel" id="promo" aria-label="Desert Diamond Auto Detailing" data-x="1" data-y="45" data-w="24" data-h="12" data-mid="1 45 12 12" data-phone="1 33 6 9">
                 <div class="panel-body">
                     <a href="https://desertdiamondautodetailing.org" target="_blank" rel="noreferrer" class="promo-link">
                         <span class="promo-text">✨ Keep ya ride clean in the Phoenix Metro @</span>
@@ -202,7 +204,7 @@
                 </div>
             </aside>
 
-            <article class="panel home-box coworkers-spot" id="amazonian" data-accent="amzn" data-x="1" data-y="59" data-w="24" data-h="17" data-mid="1 59 12 18" data-phone="1 51 6 24">
+            <article class="panel home-box coworkers-spot" id="amazonian" data-accent="amzn" data-x="1" data-y="71" data-w="24" data-h="17" data-mid="1 71 12 18" data-phone="1 55 6 24">
                 <header class="panel-head"><h2>📦 Amazonian Spot</h2></header>
                 <div class="panel-body">
                     <div class="board" data-board="home-amazonian" data-surface="clear" data-tall>
@@ -254,7 +256,7 @@
                 </div>
             </article>
 
-            <article class="panel home-box lounge-box" id="lounge" data-accent="lounge" data-x="1" data-y="78" data-w="24" data-h="33" data-mid="1 80 12 36" data-phone="1 76 6 61">
+            <article class="panel home-box lounge-box" id="lounge" data-accent="lounge" data-x="1" data-y="90" data-w="24" data-h="33" data-mid="1 92 12 36" data-phone="1 80 6 61">
                 <header class="panel-head"><h2>🎬 Lounge</h2></header>
                 <div class="panel-body">
                     <div class="board" data-board="home-lounge" data-surface="clear" data-tall>
@@ -324,13 +326,13 @@
                 </div>
             </article>
 
-            <article class="panel home-box finance-box" id="finance" data-accent="finance" data-x="1" data-y="114" data-w="24" data-h="28" data-mid="1 119 12 28" data-phone="1 141 6 44">
+            <article class="panel home-box finance-box" id="finance" data-accent="finance" data-x="1" data-y="126" data-w="24" data-h="28" data-mid="1 131 12 28" data-phone="1 145 6 44">
                 <header class="panel-head"><h2>💰 Finance</h2></header>
                 <div class="panel-body">
                     <div class="board" data-board="home-finance" data-surface="clear" data-tall>
                         <section class="panel" id="fin-intro" aria-label="Finance links" data-x="1" data-y="1" data-w="14" data-h="18" data-mid="1 19 12 22" data-phone="1 19 6 26">
                             <div class="panel-body">
-                                <p>Checkout all my finance related stuff here 😎</p>
+                                <p>Check out all my finance-related stuff here 😎</p>
 
                                 <div class="category-tags">
                                     <span class="category-tag">💸 Budgets</span>
@@ -509,6 +511,7 @@
 
     <script src="js/video-loader.js"></script>
     <script src="js/main.js"></script>
+    <script src="/js/measure.js"></script>
     <script src="js/board.js"></script>
     <script src="js/zephyy-widget.js"></script>
     <script src="js/home.js"></script>
