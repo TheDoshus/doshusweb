@@ -49,7 +49,7 @@
         <h1>Welcome to Doshus.NET</h1>
         <p>My Digital HQ</p>
         <button class="cta-button" id="openctaPopup" data-dialog="ctaPopup">Let's Vibe</button>
-        <!-- The board's Reset / Add widget bar (js/board.js fills it) -->
+        <!-- js/board.js adds Edit layout, Reset layout and Add widget here -->
         <div data-board-bar="home"></div>
     </section>
 
@@ -115,12 +115,13 @@
                 <header class="panel-head"><h2>Where I hide</h2></header>
                 <div class="panel-body">
                     <div class="social-carousel">
+                        <button type="button" class="social-prev" aria-label="Previous social links" disabled></button>
                                     <div class="social-container">
 
                                         <!-- Discord (opens widget modal) -->
                                         <button type="button" class="social-item" id="discordSocial" data-dialog="discordPopup">
                                             <div class="social-icon">
-                                                <img src="assets/icons/discordcon.svg" width="800" height="800" loading="lazy" alt="Discord">
+                                                <img src="assets/icons/discordcon.svg" width="800" height="800" loading="lazy" alt="">
                                             </div>
                                             <span class="social-name">Discord</span>
                                         </button>
@@ -128,7 +129,7 @@
                                         <!-- Email -->
                                         <a href="mailto:doshusbizz@gmail.com" class="social-item">
                                             <div class="social-icon">
-                                                <img src="assets/icons/emailcon.svg" width="800" height="800" loading="lazy" alt="Email">
+                                                <img src="assets/icons/emailcon.svg" width="800" height="800" loading="lazy" alt="">
                                             </div>
                                             <span class="social-name">Email</span>
                                         </a>
@@ -136,7 +137,7 @@
                                         <!-- Farcaster -->
                                         <a href="https://farcaster.xyz/doshus.eth" class="social-item" target="_blank" rel="noreferrer">
                                             <div class="social-icon">
-                                                <img src="assets/icons/farcastercon.svg" width="2500" height="2500" loading="lazy" alt="Farcaster">
+                                                <img src="assets/icons/farcastercon.svg" width="2500" height="2500" loading="lazy" alt="">
                                             </div>
                                             <span class="social-name">Farcaster</span>
                                         </a>
@@ -144,22 +145,22 @@
                                         <!-- GitHub -->
                                         <a href="https://github.com/TheDoshus" class="social-item" target="_blank" rel="noreferrer">
                                             <div class="social-icon">
-                                                <img src="assets/icons/githubcon.svg" width="800" height="800" loading="lazy" alt="Github">
+                                                <img src="assets/icons/githubcon.svg" width="800" height="800" loading="lazy" alt="">
                                             </div>
-                                            <span class="social-name">Github</span>
+                                            <span class="social-name">GitHub</span>
                                         </a>
 
                                         <!-- Instagram -->
                                         <a href="https://www.instagram.com/187_b00ki3" class="social-item" target="_blank" rel="noreferrer">
                                             <div class="social-icon">
-                                                <img src="assets/icons/instagramcon.svg" width="800" height="800" loading="lazy" alt="Instagram">
+                                                <img src="assets/icons/instagramcon.svg" width="800" height="800" loading="lazy" alt="">
                                             </div>
                                             <span class="social-name">Instagram</span>
                                         </a>
                                         <!-- PlayStation -->
                                         <a href="https://psnprofiles.com/Doshus2" class="social-item" target="_blank" rel="noreferrer">
                                             <div class="social-icon">
-                                                <img src="assets/icons/playstationcon.svg" width="800" height="800" loading="lazy" alt="PlayStation">
+                                                <img src="assets/icons/playstationcon.svg" width="800" height="800" loading="lazy" alt="">
                                             </div>
                                             <span class="social-name">PlayStation</span>
                                         </a>
@@ -167,7 +168,7 @@
                                         <!-- Twitch -->
                                         <a href="https://twitch.tv/doshus2" class="social-item" target="_blank" rel="noreferrer">
                                             <div class="social-icon">
-                                                <img src="assets/icons/twitchcon.svg" width="800" height="800" loading="lazy" alt="Twitch">
+                                                <img src="assets/icons/twitchcon.svg" width="800" height="800" loading="lazy" alt="">
                                             </div>
                                             <span class="social-name">Twitch</span>
                                         </a>
@@ -175,7 +176,7 @@
                                         <!-- Twitter/X -->
                                         <a href="https://x.com/DjangoDeBrignac" class="social-item" target="_blank" rel="noreferrer">
                                             <div class="social-icon">
-                                                <img src="assets/icons/Xcon.svg" width="300" height="300" loading="lazy" alt="X">
+                                                <img src="assets/icons/Xcon.svg" width="300" height="300" loading="lazy" alt="">
                                             </div>
                                             <span class="social-name">X</span>
                                         </a>
@@ -183,13 +184,14 @@
                                         <!-- YouTube -->
                                         <a href="https://www.youtube.com/@doshus" class="social-item" target="_blank" rel="noreferrer">
                                             <div class="social-icon">
-                                                <img src="assets/icons/youtubecon.svg" width="800" height="800" loading="lazy" alt="YouTube">
+                                                <img src="assets/icons/youtubecon.svg" width="800" height="800" loading="lazy" alt="">
                                             </div>
                                             <span class="social-name">YouTube</span>
                                         </a>
                                     </div>
-                                </div>
-                    <p class="scroll-hint">← Scroll to explore →</p>
+                        <button type="button" class="social-next" aria-label="Next social links" disabled></button>
+                        <progress class="social-progress" aria-label="Social links scroll position" value="0"></progress>
+                    </div>
                 </div>
             </article>
 
@@ -330,7 +332,7 @@
                     <div class="board" data-board="home-finance" data-surface="clear" data-tall>
                         <section class="panel" id="fin-intro" aria-label="Finance links" data-x="1" data-y="1" data-w="14" data-h="18" data-mid="1 19 12 22" data-phone="1 19 6 26">
                             <div class="panel-body">
-                                <p>Checkout all my finance related stuff here 😎</p>
+                                <p>Check out all my finance-related stuff here 😎</p>
 
                                 <div class="category-tags">
                                     <span class="category-tag">💸 Budgets</span>

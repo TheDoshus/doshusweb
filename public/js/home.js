@@ -9,6 +9,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     initSpotifyEmbed();
     initDiscordModal();
+    initSocialShelf();
 
     // CoinGecko's chart redraws to its width only when the window resizes, not when its block does (narrowed, it ran past
     // the block until something resized the window): its box changing size tells it the same way
@@ -53,6 +54,67 @@ function loadWorkLinks() {
             const toggleWrap = document.querySelector('.link-toggle-container');
             if (toggleWrap) { toggleWrap.style.display = 'none'; toggleWrap.dispatchEvent(new Event('load')); } // the board measures the box again
         });
+}
+
+function initSocialShelf() {
+    const shelf = document.querySelector('.social-container');
+    const prev = document.querySelector('.social-prev');
+    const next = document.querySelector('.social-next');
+    const progress = document.querySelector('.social-progress');
+    if (!shelf || !prev || !next || !progress) return;
+
+    // Warm the whole row as it approaches, including icons beyond the horizontal clip.
+    const nearby = new IntersectionObserver(([entry]) => {
+        if (!entry.isIntersecting) return;
+        nearby.disconnect();
+        shelf.querySelectorAll('img').forEach((icon) => { icon.loading = 'eager'; });
+    }, { rootMargin: '300px 0px' });
+    nearby.observe(shelf);
+
+    function updateEnds() {
+        const atStart = shelf.scrollLeft <= 1;
+        const atEnd = shelf.scrollLeft + shelf.clientWidth >= shelf.scrollWidth - 1;
+        // Keep keyboard focus on the shelf when its focused arrow disappears.
+        if (atStart && prev.matches(':focus-visible')) shelf.firstElementChild?.focus({ preventScroll: true });
+        if (atEnd && next.matches(':focus-visible')) shelf.lastElementChild?.focus({ preventScroll: true });
+        progress.hidden = atStart && atEnd;
+        progress.value = (shelf.scrollLeft + shelf.clientWidth) / shelf.scrollWidth || 0;
+        prev.disabled = atStart;
+        next.disabled = atEnd;
+    }
+    prev.addEventListener('click', () => shelf.scrollBy({ left: -shelf.clientWidth }));
+    next.addEventListener('click', () => shelf.scrollBy({ left: shelf.clientWidth }));
+    // Capture on the original tile so a short press still clicks it. Touch and wheel stay native.
+    let dragged = false;
+    shelf.addEventListener('dragstart', (event) => event.preventDefault());
+    shelf.addEventListener('pointerdown', (event) => {
+        dragged = false;
+        if (event.pointerType !== 'mouse' || event.button !== 0) return;
+        const target = event.target.closest('.social-item') ?? shelf;
+        const start = shelf.scrollLeft;
+        target.setPointerCapture(event.pointerId);
+        function pan(move) {
+            if (move.pointerId !== event.pointerId) return;
+            const dx = move.clientX - event.clientX;
+            if (!dragged && Math.abs(dx) < 6) return;
+            dragged = true;
+            shelf.classList.add('is-panning');
+            shelf.scrollLeft = start - dx;
+        }
+        target.addEventListener('pointermove', pan);
+        target.addEventListener('lostpointercapture', () => {
+            target.removeEventListener('pointermove', pan);
+            shelf.classList.remove('is-panning');
+        }, { once: true });
+    });
+    shelf.addEventListener('click', (event) => {
+        if (!dragged || !event.detail) return;
+        event.preventDefault();
+        event.stopPropagation();
+    }, true);
+    shelf.addEventListener('scroll', updateEnds);
+    new ResizeObserver(updateEnds).observe(shelf);
+    updateEnds();
 }
 
 // ─── DISCORD WIDGET MODAL ───

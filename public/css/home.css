@@ -177,10 +177,6 @@ body:has(> .ctaPopup[open]) { overflow: hidden; }
 @container box (max-width: 1080px) { .home-box .board { --cols: 24; --min-cols: 6; } }
 @container box (max-width: 770.5px) { .home-box .board { --cols: 12; --min-cols: 4; } }
 @container box (max-width: 468.5px) { .home-box .board { --cols: 6; --min-cols: 3; } }
-/* The Finance box's: the chart beside the links, the cards and freeze buttons under them */
-#fin-intro .category-tags { width: auto; } /* it kept clear of the chart at 55% of the box, now beside it */
-#fin-chart .btc-chart-widget { position: static; width: auto; margin: 0; }
-#fin-cards .credit-card-carousel { margin: 0; }
 /* The Lounge box's: Spotify beside the meme, each a block of its own. The player fills its block,
    however tall it's made: its frame, in flow, is what the block measures as its content (the
    player's 500px, as it was, so the block is never shorter) and the player covers the block's body.
@@ -255,57 +251,85 @@ body:has(> .ctaPopup[open]) { overflow: hidden; }
 }
 
 /* Social Media Carousel */
-button.social-item { cursor: pointer; font: inherit; }
-.social-carousel { position: relative; width: 100%; overflow: hidden; }
-.social-container { display: flex; scroll-behavior: smooth; scrollbar-width: thin; scrollbar-color: oklch(var(--accent-crypto) / 0.5) oklch(var(--star-white) / 0.1);
-    gap: clamp(1rem, 3vw, 2rem);
-    overflow-x: auto;
-    padding: 2rem 0.5rem;
+button.social-item { font: inherit; }
+.social-item, .social-item img { -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
+.social-container.is-panning { scroll-snap-type: none; scroll-behavior: auto; }
+.social-carousel { position: relative; width: 100%; }
+.social-container {
+    display: flex; gap: clamp(0.75rem, 2.5cqi, 1.25rem);
+    overflow-x: auto; scrollbar-width: none;
+    padding: 2.5rem 0.625rem;
+    scroll-snap-type: x proximity; scroll-padding-inline: 0.625rem;
+    mask-image: linear-gradient(to right, oklch(var(--space-oled) / 0), oklch(var(--space-oled)) var(--start, 0px),
+        oklch(var(--space-oled)) calc(100% - var(--end, 0px)), oklch(var(--space-oled) / 0));
 }
-.social-container::-webkit-scrollbar { height: 8px; }
-.social-container::-webkit-scrollbar-track { background: oklch(var(--star-white) / 0.1); border-radius: 10px; }
-.social-container::-webkit-scrollbar-thumb { background: oklch(var(--accent-crypto) / 0.5); border-radius: 10px; }
-.social-container::-webkit-scrollbar-thumb:hover { background: oklch(var(--accent-crypto) / 0.8); }
-
-.social-item { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; text-decoration: none; border-radius: 15px;
-    gap: 1rem;
-    padding: 1.5rem;
-    background: oklch(var(--star-white) / 0.03);
-    border: 1px solid oklch(var(--star-white) / 0.08);
-    transition: all 0.3s ease;
-    color: var(--text-main);
-    min-width: clamp(120px, 20vw, 150px);
+.social-container::-webkit-scrollbar { display: none; }
+.social-prev:enabled + .social-container { --start: 2rem; }
+.social-container:has(+ .social-next:enabled) { --end: 2rem; }
+.social-container:has(:focus-visible) { mask-image: none; }
+.social-prev, .social-next, .social-progress { display: none; }
+@media (hover: hover) {
+    /* The panel already supplies 2–3rem of padding. Reserve the balance inside the shelf. */
+    .social-carousel { box-sizing: border-box; padding-inline: 1rem; }
+    .social-container, .social-container .social-item { cursor: grab; }
+    .social-container.is-panning, .social-container.is-panning .social-item { cursor: grabbing; }
+    .social-progress:not([hidden]) {
+        display: block; position: absolute; bottom: 0.5rem; left: 50%; translate: -50% 0;
+        width: min(6rem, 45%); height: 3px; border: none; border-radius: 1rem; overflow: hidden;
+        appearance: none; background: oklch(var(--star-white) / 0.18);
+    }
+    .social-progress::-webkit-progress-bar { background: none; }
+    .social-progress::-webkit-progress-value { background: oklch(var(--star-white) / 0.82); border-radius: 1rem; }
+    .social-progress::-moz-progress-bar { background: oklch(var(--star-white) / 0.82); border-radius: 1rem; }
+    .social-carousel > button:enabled {
+        display: grid; place-items: center; position: absolute; top: 50%; translate: 0 -50%;
+        width: 2.375rem; height: 2.375rem; padding: 0; cursor: pointer;
+        border: 1px solid oklch(var(--star-white) / 0.3); border-radius: 50%; color: var(--text-main);
+        background: linear-gradient(oklch(var(--star-white) / 0.16), oklch(var(--accent) / 0.22)), oklch(var(--space-oled) / 0.55);
+        box-shadow: inset 0 1px 0 oklch(var(--star-white) / 0.18), 0 4px 10px oklch(var(--space-oled) / 0.32);
+    }
+    .social-prev { right: calc(100% - 0.625rem); }
+    .social-next { left: calc(100% - 0.625rem); }
+    .social-carousel > button::before {
+        content: ''; width: 0.55rem; height: 0.55rem; border: solid currentColor; border-width: 2px 2px 0 0; rotate: 45deg;
+    }
+    .social-carousel > .social-prev::before { rotate: 225deg; }
+    .social-carousel > button:enabled:hover { border-color: oklch(var(--star-white) / 0.72); background: oklch(var(--accent) / 0.58); }
+    .social-item:is(:hover, :focus-visible) { border-color: oklch(var(--accent) / 0.9); box-shadow: inset 0 1px 0 oklch(var(--star-white) / 0.22), 0 6px 18px oklch(var(--accent) / 0.26); }
 }
-.social-item:hover {
-    transform: translateY(-10px);
-    background: oklch(var(--accent-crypto) / 0.1);
-    border-color: oklch(var(--accent-crypto));
-    box-shadow: 0 10px 30px oklch(var(--accent-crypto) / 0.4);
+.social-item {
+    flex: 0 0 clamp(7rem, 19cqi, 9rem); scroll-snap-align: start;
+    display: flex; flex-direction: column; align-items: center; gap: 0.85rem;
+    padding: 2.25rem 0.5rem; text-decoration: none; color: var(--text-main);
+    border-radius: 1.1rem; border: 1px solid oklch(var(--accent) / 0.65);
+    background: radial-gradient(ellipse at 50% 38%, oklch(var(--brand-purple) / 0.32), oklch(var(--brand-purple) / 0) 65%),
+        linear-gradient(155deg, oklch(var(--accent) / 0.28), oklch(var(--space-oled) / 0.24)), oklch(var(--space-oled) / 0.56);
+    box-shadow: inset 0 1px 0 oklch(var(--star-white) / 0.14), 0 6px 12px oklch(var(--space-oled) / 0.38);
 }
-.social-icon { display: flex; align-items: center; justify-content: center; border-radius: 50%;
-    width: clamp(50px, 12vw, 60px);
-    height: clamp(50px, 12vw, 60px);
-    background: oklch(var(--accent-crypto) / 0.2);
-    transition: all 0.3s ease;
-    overflow: hidden;
+.social-icon {
+    display: grid; place-items: center; width: clamp(3rem, 8cqi, 3.75rem); aspect-ratio: 1;
+    border-radius: 32%; background: oklch(var(--accent) / 0.22);
+    box-shadow: inset 0 1px 0 oklch(var(--star-white) / 0.14);
 }
 .social-icon img { width: 62%; height: 62%; object-fit: contain; }
-.social-item:hover .social-icon {
-    background: oklch(var(--accent-crypto) / 0.4);
-    box-shadow: 0 0 20px oklch(var(--accent-crypto) / 0.6);
-    animation: float 2s ease-in-out infinite;
+.social-icon img:is([src$="/githubcon.svg"], [src$="/Xcon.svg"]) { filter: invert(1); }
+.social-carousel :focus-visible { outline: 2px solid oklch(var(--star-white)); outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+    .social-container { scroll-behavior: smooth; }
+    @keyframes social-drift { 50% { translate: 0 -5px; } }
+    .social-item:focus-visible .social-icon { animation: social-drift 3.6s ease-in-out infinite; }
+    .social-item, .social-icon { transition: transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+    @media (hover: hover) {
+        .social-item:hover { transform: translateY(-5px) scale(1.025); }
+        .social-item:hover .social-icon { transform: scale(1.09); animation: social-drift 3.6s ease-in-out infinite; }
+    }
+    .social-item:active { transform: scale(0.94); transition-duration: 90ms; }
 }
-@keyframes float {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-10px); }
-}
-
 .social-name {
     font-size: clamp(0.9rem, 2.5vw, 1rem);
     font-weight: 500;
     opacity: 0.9;
 }
-.scroll-hint { text-align: center; margin-top: 1rem; opacity: 0.6; font-size: clamp(0.8rem, 2vw, 0.9rem); }
 
 
 /* Toggle Container */
@@ -419,7 +443,6 @@ button.social-item { cursor: pointer; font: inherit; }
 .category-tags { display: flex; flex-wrap: wrap;
     gap: 0.5rem;
     margin-top: 0.5rem;
-    width: 55%;
 }
 .category-tag {
     padding: 0.4rem 0.8rem;
@@ -456,9 +479,7 @@ button.social-item { cursor: pointer; font: inherit; }
 }
 
 /* BTC Chart Widget */
-.btc-chart-widget { position: absolute; top: 50px; right: 25px; height: 275px; width: 40%; overflow: hidden;
-    margin-top: -45px;
-    margin-bottom: 1.5rem;
+.btc-chart-widget { height: 275px; overflow: hidden;
     border-radius: 12px;
 }
 .btc-chart-widget gecko-coin-price-chart-widget { display: block; width: 100%; }
@@ -476,7 +497,7 @@ button.social-item { cursor: pointer; font: inherit; }
 .card-scroll-container::-webkit-scrollbar-thumb { background: oklch(var(--accent-finance) / 0.5); border-radius: 10px; }
 .card-scroll-container::-webkit-scrollbar-thumb:hover { background: oklch(var(--accent-finance) / 0.8); }
 
-.credit-card-carousel { width: 75%; max-width: 100%; overflow: hidden; align-self: center; margin: 3.5rem 0 2rem 0; }
+.credit-card-carousel { width: 75%; max-width: 100%; overflow: hidden; align-self: center; }
 .credit-card-carousel h2 {
     font-size: 0.9rem;
     color: oklch(var(--accent-finance));
@@ -514,12 +535,10 @@ button.social-item { cursor: pointer; font: inherit; }
 
 /* Tab & Phone Optimizations. The pop-ups follow the window; what a box holds follows the box (its
    body, container `box`, so its blocks' content flips with it too), flipping where it did: a box's
-   body is 770px across at a 900px window and 468px at 550, the socials card's 776px at 900
+   body is 770px across at a 900px window and 468px at 550
    (UI-SPEC § Converting a page) */
-@container box (max-width: 776.5px) { .social-container { padding: 1.5rem 0.25rem; } }
+@container box (max-width: 776.5px) { .social-container { padding-block: 2rem; } }
 @container box (max-width: 770.5px) {
-    .category-tags { width: 100%; }
-    .btc-chart-widget { margin-bottom: 1rem; position: static; width: 100%; margin-top: -1rem; } /* flush with the body's top: the body clips what rises past it */
     .button-group { flex-direction: column; }
     .pillBtn { width: 100%; }
 
@@ -532,8 +551,7 @@ button.social-item { cursor: pointer; font: inherit; }
 }
 
 @container box (max-width: 468.5px) {
-    .category-tags { width: 100%; }
-    .social-item { min-width: 100px; padding: 1rem; }
+    .social-item { flex-basis: 6.75rem; padding-block: 1.75rem; }
     .credit-card-item { flex: 0 0 120px; width: 120px; min-width: 120px; }
     .card-title { font-size: 0.65rem; min-height: 2rem; }
 }
