@@ -1,10 +1,3 @@
-/* --- GLOBAL ANALYTICS --- */
-window.dataLayer = window.dataLayer || [];
-function gtag(){dataLayer.push(arguments);}
-gtag('js', new Date());
-// Honor Global Privacy Control: a visitor whose browser says "don't track me" sends no analytics
-if (!navigator.globalPrivacyControl) gtag('config', 'G-KQ1RGHNMZG');
-
 // Smooth scrolling for in-page links lives in CSS (shared.css, html scroll-behavior)
 
 // Respect the user's OS-level motion preference
