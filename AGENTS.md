@@ -133,7 +133,7 @@ decisions. Leave it clean and organized; before stopping, ask what you left behi
 | `public/js/main.js` | Global: WebGL sky (the drifting nebula, then the star field; colors are the `--nebula-*` and `--star-*` tokens) + shooting stars, meme loader, collapsibles, sticky footer |
 | `public/css/board.css` + `public/js/board.js` | The board engine (`UI-SPEC.md`); on `/nexus` (the first), `/financehub`, `/thelounge` and `/` |
 | `public/zephyy/` | Zephyy profile subpages |
-| `public/amazon/` | Printmon + work tools — hands off unless Doshus says so (Doshus, 2026-10-10); he hand-syncs it to an internal host (`AMZN-INTERNAL-SYNC.md`) |
+| `public/amazon/` | Printmon + work tools — hands off unless Doshus says so (Doshus, 2026-10-10); he hand-syncs it to an internal host (`AMZN-INTERNAL-SYNC.md`). The commit hook refuses a commit that changes it (`scripts/amazon-untouched.js`); one he named the folder for runs as `DOSHUSWEB_ALLOW_AMAZON=1 git commit …` |
 | `public/assets/memes/` | Meme pool; regen index with `bun run memes`; shrink new ones with `bun run memes:convert` (quality-gated, report first); each within its budget (`scripts/lib/meme-budget.js`, held by `bun run check`) |
 | `firebase.json` | Hosting config + CSP/security headers (two targets) |
 | `scripts/` | Repo tooling, run through bun (`bun run <name>`): `check`, `csp:hashes`, `memes`, `memes:convert`, `sync:zephyy` (re-stamp the Zephyy subpages after editing `public/zephyy.html`) |
