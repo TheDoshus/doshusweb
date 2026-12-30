@@ -51,6 +51,8 @@ says how to meet them; "BN" means a point of the build bar below.
 
 ### How the work gets done
 
+- **Surface materially better paths before building.** Say why they win; leave taste calls
+  to Doshus.
 - **Ask when you don't know or aren't confident.** _"Guessing does none of us any good."_ A
   question costs one message; a wrong guess costs the build and his trust. Number questions,
   put recommended answers under each, and word so "yes" accepts; questions depending on open
