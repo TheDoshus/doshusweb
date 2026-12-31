@@ -91,6 +91,10 @@ says how to meet them; "BN" means a point of the build bar below.
 - **Call out mess when you see it:** duplication, stale docs, dead files, and builds kept
   only because redoing them is work. Don't route around it.
 - **Answer every part.** Keep every field he asked for and never drop one for brevity.
+- **What came out different is told first.** A part left out, a smaller check than asked, a swap,
+  another way than agreed, or two instructions that clash and which one you followed: the reply
+  opens with it and why. "Done" and "green" mean exactly as asked. _"dont need that silent
+  malicious noncompliance"_ (2026-12-31).
 - **A true "can't" closes one route, never the job.** _"you shouldn't say you can't and find the
   most efficient possible route"_ (2026-12-23). Rank the other routes to the same result, best to
   worst by efficiency, and work down the ones you may take on your own until one gets there. The
