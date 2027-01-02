@@ -19,7 +19,6 @@ body:has(> .ctaPopup[open]) { overflow: hidden; }
 }
 .ctaPopup-close {
     position: absolute; top: 1rem; right: 1rem; display: grid; place-items: center; padding: 0; cursor: pointer;
-    font: 2rem/1 var(--font-body);
     width: 40px; height: 40px;
 }
 :is(.ctaPopup-close, .social-carousel > button) {
@@ -142,7 +141,7 @@ body:has(.board[data-board="home"].is-lean) :is(.ctaPopup, .hero > .glass-contro
     border: 1px solid oklch(var(--accent) / 0.2);
     border-radius: 15px;
 }
-@media (hover: hover) { .panel.home-box:hover { border-color: oklch(var(--accent)); box-shadow: 0 10px 40px oklch(var(--accent) / 0.2); } }
+@media (hover: hover) { :root[data-board-edit] .panel.home-box:has(> :is(.panel-head, .panel-grab, .panel-dots):hover) { border-color: oklch(var(--accent)); box-shadow: 0 10px 40px oklch(var(--accent) / 0.2); } }
 .panel.home-box:is(:has(:focus-visible), .is-holding, .is-dragging, .is-resizing) { border-color: oklch(var(--accent)); box-shadow: 0 10px 40px oklch(var(--accent) / 0.2); }
 .board:is(.is-arranging, .is-lean) .panel.home-box { backdrop-filter: none; } /* board.css's weak-GPU and arranging modes */
 .panel.home-box > .panel-head { padding: clamp(1.5rem, 4vw, 2rem) clamp(1.5rem, 4vw, 2rem) 0; }
@@ -409,7 +408,7 @@ button.social-item { font: inherit; }
 .pillBtn.fin    { --pill-accent: var(--accent-finance); --pill-glow: 15px; font-weight: 600; }
 
 /* lounge Box */
-#lounge p { margin-top: 1.5rem; opacity: 0.9; font-weight: 500; font-size: 0.95rem; }
+:is(#lg-intro, #lg-sites) > .panel-body > p { margin-block: 1rem 0.5rem; font-weight: 500; font-size: 0.95rem; }
 
 /* Category Tags */
 .category-tags { display: flex; flex-wrap: wrap;
@@ -426,7 +425,7 @@ button.social-item { font: inherit; }
 }
 
 /* Featured Sites - Smaller, More Square */
-.featured-sites { display: grid; width: 100%; gap: 0.4rem; justify-content: center;
+.featured-sites { display: grid; width: 100%; min-height: 11rem; align-items: center; gap: 0.4rem; justify-content: center;
     grid-template-columns: repeat(6, minmax(60px, 1fr));
 }
 .site-card { min-width: 0; /* square, but free to be narrower than its content is tall, so its column can shrink */
@@ -435,7 +434,7 @@ button.social-item { font: inherit; }
     border: 1px solid oklch(var(--accent-lounge) / 0.2);
     color: var(--text-main);
     border-radius: 6px;
-    padding: 3rem;
+    padding: clamp(0.5rem, 2cqi, 0.9rem);
     gap: 0.25rem;
 }
 .site-card:hover { 
@@ -444,7 +443,7 @@ button.social-item { font: inherit; }
     border-color: oklch(var(--accent-lounge));
 }
 .site-card img { width: 40px; height: 40px; object-fit: contain; border-radius: 2px; margin: auto; }
-.site-card span { display: ruby;
+.site-card span {
     font-size: 0.8rem;
     opacity: 0.9;
     line-height: 1.1;
@@ -529,13 +528,11 @@ button.social-item { font: inherit; }
    across, three from 770.5px, two from 468.5px, as they did by the box's */
 @container panel (max-width: 770.5px) {
     .featured-sites { grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
-    .site-card { padding: .5rem; }
     .site-card span { font-size: 1rem; }
 }
 @container panel (max-width: 468.5px) {
     .featured-sites { grid-template-columns: repeat(2, 1fr); }
-    .site-card { padding: .9rem; }
     .site-card span { overflow-wrap: anywhere; } /* a long name breaks rather than push its column past the box (which clipped it before) */
 }
-@container panel (max-width: 16rem) { .site-card { padding: 0.5rem; } .site-card span { font-size: 0.8rem; } } /* a block squeezed narrower than a phone's box */
+@container panel (max-width: 16rem) { .site-card span { font-size: 0.8rem; } } /* a block squeezed narrower than a phone's box */
 @container box (14rem < width <= 468.5px) { .qlBtns { grid-template-columns: repeat(3, minmax(0, 1fr)); } } /* shared.css stacks them under 14rem */

@@ -66,7 +66,7 @@
     title.id = 'analytics-title';
     title.textContent = 'Privacy & Analytics';
     const close = button('');
-    close.append(window.createMemeIcon('measure-cross', ['M6 6 18 18 M18 6 6 18']));
+    close.append(window.createCloseIcon());
     close.className = 'glass-tile';
     close.setAttribute('aria-label', 'Close');
     header.append(title, close);

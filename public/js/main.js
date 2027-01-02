@@ -403,6 +403,10 @@ function createMemeIcon(className, paths) {
     return svg;
 }
 
+function createCloseIcon() {
+    return createMemeIcon('measure-cross', ['M6 6 18 18 M18 6 6 18']);
+}
+
 function createMemeVideoControls(player) {
     const controls = document.createElement('div');
     controls.className = 'meme-video-controls';
@@ -619,6 +623,7 @@ document.querySelectorAll('[data-dialog]').forEach(btn => {
 });
 // Clicking the dark background (the dialog itself, outside its card) closes it too; its ✕ taps back like any button
 document.querySelectorAll('dialog').forEach(dialog => {
+    dialog.querySelector('.ctaPopup-close')?.append(createCloseIcon());
     dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
     dialog.querySelectorAll('form[method="dialog"] button').forEach((x) => x.addEventListener('click', () => haptic()));
 });
