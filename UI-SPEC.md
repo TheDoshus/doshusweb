@@ -6,6 +6,13 @@ visitor. This spec is the layout and its feel only. The look is a layer each hos
 top (doshus.net's cosmic glass, Aether's own vibe), and so are the host's security and build
 rules. Hosts are listed under [Implementations](#implementations).
 
+**No-framework principle (`doshusweb`):** Keep the site durable, buildless, and CSP-safe.
+Use native platform features first (`<dialog>`, Popover, `@container`, `scroll-snap`, `oklch()`,
+plain ES/DOM JS) — no frontend frameworks, CSS Play CDNs, or black-box UI packages/Pro tiers.
+When adding a primitive, use kits like `shadcn/ui`, `Vanilla UI`, and `Web Awesome` as
+**anatomy, API, and accessibility references**, then build only what we need in our own
+tokens (`css/shared.css`).
+
 ## Markup
 
 ```html
