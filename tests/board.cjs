@@ -807,7 +807,7 @@ const TESTS = {
         browser,
     ) {
         const all = [];
-        // Doshus's case (2026-10-17): the Lounge's sites block stretched (its box grows, Finance sits lower), the chart block taller, the
+        // Doshus's case (2026-10-17): the Lounge's links block stretched (its box grows, Finance sits lower), the chart block taller, the
         // page scrolled to its end. Finance's ↺ re-measures the page, which renders the markup's cells for a moment: the page was cut
         // short then, the scroll clamped, and Firefox left it there (a screen up). Each scroll position the board's reads see is
         // sampled; none may dip under where the page ends up
@@ -815,7 +815,7 @@ const TESTS = {
             const { page, errors } = await open(browser, WIDE, { path: '/', motion });
             all.push(...errors);
             for (const [id, n] of [
-                ['lg-sites', 30],
+                ['lg-links', 30],
                 ['fin-chart', 6],
             ]) {
                 await page.focus(`#${id} > .panel-edge[data-dir="se"]`);
@@ -1245,7 +1245,7 @@ const TESTS = {
         }
         return all;
     },
-    async "at a roomy window the wide default is exactly the markup's cells"(browser) {
+    async 'at a roomy window the wide default follows the markup and compacts the Home teaser'(browser) {
         const all = [];
         for (const path of ['/nexus.html', '/financehub.html', '/thelounge.html', '/']) {
             const { page, errors } = await open(browser, { viewport: { width: 1920, height: 2600 } }, { path });
@@ -1258,7 +1258,9 @@ const TESTS = {
                     return got === want ? [] : [`${p.id} ${want} → ${got}`];
                 }),
             );
-            assert.deepEqual(moved, [], path);
+            // The prototype keeps the original outer cells, including Finance, for saved layouts.
+            // The tall board compacts the teaser and moves Finance up by the same number of rows.
+            assert.deepEqual(moved, path === '/' ? ['lounge 1,90,24,33 → 1,90,24,9', 'finance 1,126,24,28 → 1,102,24,28'] : [], path);
             await page.context().close();
         }
         return all;
@@ -2106,7 +2108,11 @@ const TESTS = {
                     return got.join() === want.join() ? [] : [`${p.id} ${want} → ${got}`]; // measured at this width, so exactly
                 }),
             );
-            assert.deepEqual(off, [], `${path} ${tier}`);
+            const teaser =
+                tier === 'mid'
+                    ? ['lounge 1,92,12,36 → 1,92,12,9', 'finance 1,131,12,28 → 1,104,12,28']
+                    : ['lounge 1,80,6,61 → 1,80,6,10', 'finance 1,145,6,44 → 1,94,6,44'];
+            assert.deepEqual(off, path === '/' ? teaser : [], `${path} ${tier}`);
             await page.context().close();
         }
         return all;
@@ -2930,82 +2936,27 @@ const TESTS = {
         }
         return all.concat(errors);
     },
-    async "Home: the Lounge box's blocks sit where its content did, and move within it"(browser) {
-        const all = [];
-        // Tops of what each block holds, from the box's content edge, on the page before. At 1440px its
-        // meme, a square at 48% of the box, stood 29px past the 500px player; the meme block now stands
-        // flush with the player (Doshus, 2026-10-17: framed as the Lounge's memes), so the sites and links
-        // sit two rows higher there
-        const was = { 1440: [24, 64, 64, 633 - 32, 884 - 32], 901: [24, 64, 64, 608, 865], 390: [24, 89, 609, 941, 1480] };
-        for (const opts of [
-            { viewport: { width: 1440, height: 900 } },
-            { ...FOLD, viewport: { width: 901, height: 700 } },
-            { ...PHONE, viewport: { width: 390, height: 700 } },
-        ]) {
-            const { page, errors } = await open(browser, opts, { path: '/' });
-            all.push(...errors);
-            const w = opts.viewport.width;
-            const got = await page.evaluate(() => {
-                const b = document.querySelector('#lounge > .panel-body'),
-                    top = b.getBoundingClientRect().top + parseFloat(getComputedStyle(b).paddingTop);
-                const at = (q) => Math.round(document.querySelector(q).getBoundingClientRect().top - top);
-                const r = (q) => document.querySelector(q).getBoundingClientRect();
-                const [meme, slot, spot, body, frame] = [
-                    '#lg-meme',
-                    '#lg-meme > .random-meme-fixed',
-                    '#lg-spotify',
-                    '#lg-spotify > .panel-body',
-                    '#lg-spotify iframe',
-                ].map(r);
-                return {
-                    tops: ['#lg-intro p', '#lg-spotify iframe', '#lg-meme > .random-meme-fixed', '#lg-sites p', '#lg-links .button-group'].map(at),
-                    flush: [meme.top - spot.top, meme.height - spot.height].map(Math.round),
-                    inset: [slot.left - meme.left, meme.bottom - slot.bottom].map(Math.round),
-                    player: [frame.top - body.top, frame.height - body.height, frame.height].map(Math.round),
-                };
-            });
-            // Each block within 16px of its old spot; beside the player (above a phone) the meme block stands flush with it, its picture
-            // inside its frame (a 2px border and 8px in); the player covers its block's body
-            assert.deepEqual(
-                [
-                    got.tops.map((t, i) => Math.abs(t - was[w][i]) <= 16),
-                    w === 390 || got.flush.every((d) => !d),
-                    got.inset,
-                    got.player.slice(0, 2),
-                    got.player[2] >= 500,
-                ],
-                [[true, true, true, true, true], true, [10, 10], [0, 0], true],
-                `${w}px: ${JSON.stringify(got)} (tops were ${was[w]})`,
-            );
-            await page.context().close();
-        }
-        // The meme carried by its strip to the box's left: it lands, the box holds its blocks, the move is saved
-        const { page, errors } = await open(browser, WIDE, { path: '/' });
-        all.push(...errors);
+    async 'Home: the Lounge teaser stays editable, fits when narrowed and ignores the old five-block layout'(browser) {
+        const { page, errors } = await open(browser, WIDE, {
+            path: '/',
+            init: () => localStorage.setItem('board:home-lounge', JSON.stringify({ v: 2, cols: 24, items: [{ id: 'lg-links', x: 1, y: 53, w: 24, h: 5 }] })),
+        });
         await center(page, 'lounge');
-        const cw = await page.evaluate(() => document.querySelector('#lounge .board').clientWidth / 24);
-        await drag(page, '#lg-meme > .panel-grab', -12 * cw, 0);
-        await sleep(400);
-        const held = () =>
-            page.evaluate(() => {
-                const b = document.querySelector('#lounge > .panel-body');
-                return b.scrollHeight - b.clientHeight;
-            });
-        assert.deepEqual(
-            [(await cells(page, 'lg-meme'))[0], (await held()) <= 1, !!(await page.evaluate(() => localStorage.getItem('board:home-lounge')))],
-            [1, true, true],
-            `meme carried left: ${await cells(page, 'lg-meme')}`,
-        );
-        // Narrowed past 770.5px of box, its blocks stack: Spotify, the meme, the sites, the links
+        const held = () => page.locator('#lounge > .panel-body').evaluate((b) => b.scrollHeight - b.clientHeight);
+        const start = await cells(page, 'lg-links');
+        assert.deepEqual(start, [1, 5, 24, 4]);
+        await drag(page, '#lg-links > .panel-dots', 0, 64);
+        const moved = await cells(page, 'lg-links');
+        assert.ok(moved[1] > start[1]);
+        assert.ok(await page.evaluate(() => localStorage.getItem('board:home-lounge-teaser')));
+        assert.ok((await held()) <= 1);
         await page.evaluate(() => localStorage.clear());
         await page.reload();
         await sleep(600);
         await page.focus('#lounge > .panel-edge[data-dir="se"]');
         for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowLeft');
         await sleep(800);
-        const stack = await page.evaluate(() =>
-            ['lg-intro', 'lg-spotify', 'lg-meme', 'lg-sites', 'lg-links'].map((id) => +document.getElementById(id).style.getPropertyValue('--y')),
-        );
+        const stack = await page.evaluate(() => ['lg-intro', 'lg-links'].map((id) => +document.getElementById(id).style.getPropertyValue('--y')));
         assert.deepEqual(
             [
                 stack.every((y, i) => !i || y > stack[i - 1]),
@@ -3015,7 +2966,205 @@ const TESTS = {
             [true, '12', true],
             `narrowed: rows ${stack}`,
         );
-        return all.concat(errors);
+        return errors;
+    },
+    async 'Home showcase: native fallback, deferred media, controls, wheel boundaries and focus restoration'(browser) {
+        const spotify = [],
+            pending = [];
+        const { page, errors } = await open(browser, WIDE, {
+            init: () =>
+                document.addEventListener('DOMContentLoaded', () => {
+                    const button = document.createElement('button'),
+                        fixture = document.createElement('template');
+                    button.dataset.showcase = fixture.id = 'other-chapters';
+                    button.dataset.accent = 'crypto';
+                    button.textContent = 'Other';
+                    fixture.dataset.title = 'Other';
+                    const chapter = document.createElement('section');
+                    chapter.textContent = 'Fixture chapter';
+                    fixture.content.append(chapter);
+                    document.body.append(button, fixture);
+                }),
+            path: '/',
+            browse: true,
+            route: [
+                (url) => url.hostname === 'open.spotify.com' || url.pathname.endsWith('/meme-list.json'),
+                (r) => {
+                    if (r.request().url().endsWith('/meme-list.json')) {
+                        pending.push(r);
+                        return;
+                    }
+                    spotify.push(r.request().url());
+                    return r.fulfill({ contentType: 'text/html', body: 'Spotify fixture' });
+                },
+            ],
+        });
+        const trigger = page.locator('#lg-links a'),
+            dialog = page.locator('dialog.showcase'),
+            track = dialog.locator('.showcase-track');
+        const at = async (i) =>
+            page.waitForFunction(
+                (i) => {
+                    const t = document.querySelector('.showcase-track');
+                    return Math.abs(t.scrollLeft - i * t.clientWidth) < 2 && Math.abs(document.querySelector('.showcase progress').value - i / 2) < 0.01;
+                },
+                i,
+                { timeout: 4000 },
+            );
+        await center(page, 'lounge');
+        const y = await page.evaluate(() => scrollY);
+        assert.ok(y > 0);
+        assert.equal(await trigger.getAttribute('href'), '/thelounge');
+        assert.equal(await page.locator('#spotify-embed').count(), 0);
+        assert.deepEqual(spotify, []);
+        assert.equal(pending.length, 0);
+        // Observe whether enhancement cancelled the default, then prevent real navigation in this probe.
+        const intercepted = (opts) =>
+            trigger.evaluate((a, opts) => {
+                let handled;
+                a.addEventListener(
+                    'click',
+                    (e) => {
+                        handled = e.defaultPrevented;
+                        e.preventDefault();
+                    },
+                    { once: true },
+                );
+                a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...opts }));
+                return handled;
+            }, opts);
+        for (const mods of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }])
+            assert.equal(await intercepted(mods), false);
+        await page.locator('.board-edit').click();
+        assert.equal(await intercepted({}), false);
+        assert.equal(await dialog.isVisible(), false);
+        await page.locator('.board-edit').click();
+        await center(page, 'lounge');
+        await Promise.all([page.waitForResponse((r) => new URL(r.url()).hostname === 'open.spotify.com', { timeout: 4000 }), trigger.click()]);
+        await dialog.locator('iframe').waitFor({ state: 'attached' });
+        assert.equal(spotify.length, 1);
+        assert.equal(await dialog.locator('header a').getAttribute('href'), base + '/thelounge');
+        assert.ok(
+            await dialog.evaluate(
+                (d) =>
+                    d.matches(':modal') &&
+                    d.contains(document.activeElement) &&
+                    getComputedStyle(d).getPropertyValue('--accent') ===
+                        getComputedStyle(document.querySelector('[data-showcase]')).getPropertyValue('--accent'),
+            ),
+        );
+        assert.deepEqual(await track.locator('h2').allTextContents(), ['Overview & Picks', 'Spotify & Memes', 'Interesting Sites']);
+        const wheel = (selector, deltaY) =>
+            dialog
+                .locator(selector)
+                .first()
+                .evaluate((el, deltaY) => el.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true })), deltaY);
+        for (const sel of ['header', 'nav button', 'iframe', '.button-group a']) assert.ok(await wheel(sel, 100));
+        await at(0);
+        const box = await track.boundingBox();
+        await page.mouse.move(box.x + 30, box.y + 30);
+        await page.mouse.wheel(0, box.width * 0.45);
+        await page.waitForFunction(() => document.querySelector('.showcase-track').scrollLeft > 100, null, { timeout: 3000 });
+        await page.keyboard.press('ArrowRight');
+        await at(1);
+        await page.keyboard.press('ArrowRight');
+        await at(2);
+        await page.keyboard.press('ArrowLeft');
+        await at(1);
+        await dialog.getByRole('button', { name: 'Previous chapter' }).click();
+        await at(0);
+        await dialog.getByRole('button', { name: 'Next chapter' }).click();
+        await at(1);
+        for (const how of ['Escape', 'Back']) {
+            // Native focus restoration precedes the queued close event that unloads the iframe.
+            await dialog.evaluate((d) => {
+                window.__closed = new Promise((resolve) => d.addEventListener('close', () => resolve(true), { once: true }));
+            });
+            if (how === 'Escape') await page.keyboard.press('Escape');
+            else await dialog.locator('header button').click();
+            await page.evaluate(() => window.__closed);
+            await page.waitForFunction((y) => document.activeElement === document.querySelector('#lg-links a') && scrollY === y, y, { timeout: 3000 });
+            assert.equal(await dialog.isVisible(), false);
+            assert.equal(await dialog.locator('iframe').getAttribute('src'), null);
+            if (how === 'Escape') {
+                const other = page.locator('button[data-showcase]');
+                await other.evaluate((b) => b.click());
+                assert.equal(await track.innerText(), 'Fixture chapter');
+                assert.ok(await dialog.locator('header a').isHidden());
+                assert.equal(await dialog.locator('header a').getAttribute('href'), null);
+                assert.ok(
+                    await other.evaluate(
+                        (b) =>
+                            getComputedStyle(b).getPropertyValue('--accent') ===
+                            getComputedStyle(document.querySelector('dialog.showcase')).getPropertyValue('--accent'),
+                    ),
+                );
+                // Finish the first meme request while another template is using the shell.
+                const webm = fs.readdirSync(path.join(__dirname, '..', 'public', 'assets', 'memes')).find((f) => f.endsWith('.webm'));
+                await pending[0].fulfill({ json: [`/assets/memes/${webm}`] });
+                const controls = await page.waitForSelector('[hidden] .meme-video-controls', { state: 'attached', timeout: 5000 });
+                assert.equal(await track.innerText(), 'Fixture chapter');
+                await dialog.locator('header button').click();
+                await page.waitForFunction(() => document.activeElement === document.querySelector('button[data-showcase]'), null, { timeout: 3000 });
+                await Promise.all([page.waitForResponse((r) => new URL(r.url()).hostname === 'open.spotify.com', { timeout: 4000 }), trigger.click()]);
+                await at(0);
+                assert.equal(await track.locator('h2').first().innerText(), 'Overview & Picks');
+                assert.ok(await dialog.locator('header a').isVisible());
+                assert.equal(pending.length, 1, 'reopening while the meme list loads reuses that request');
+                assert.ok(await controls.evaluate((el) => document.querySelector('.showcase-track .meme-video-controls') === el));
+            }
+        }
+        const fallback = await open(browser, { ...PHONE, javaScriptEnabled: false }, { path: '/', browse: true });
+        await fallback.page.locator('#lg-links a').click({ timeout: 4000 });
+        assert.equal(new URL(fallback.page.url()).pathname, '/thelounge');
+        return errors.concat(fallback.errors);
+    },
+    async 'Home showcase: touch swipe, vertical chapter scroll and responsive site cards'(browser) {
+        const { ctx, page, errors } = await open(browser, PHONE, { path: '/', browse: true });
+        await page.locator('#lg-links a').tap();
+        const track = page.locator('.showcase-track'),
+            bounds = await track.boundingBox();
+        const cdp = await ctx.newCDPSession(page);
+        const touch = (type, x) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x ? [{ x, y: bounds.y + 40 }] : [] });
+        await touch('touchStart', 330);
+        for (let x = 305; x >= 30; x -= 25) {
+            await touch('touchMove', x);
+            await sleep(32);
+        }
+        await touch('touchEnd');
+        await page.waitForFunction(
+            () => {
+                const t = document.querySelector('.showcase-track');
+                return Math.abs(t.scrollLeft - t.clientWidth) < 2;
+            },
+            null,
+            { timeout: 4000 },
+        );
+        const media = track.locator('section').nth(1);
+        assert.ok(
+            await media.evaluate(
+                (el) => el.scrollHeight > el.clientHeight && el.dispatchEvent(new WheelEvent('wheel', { deltaY: 80, bubbles: true, cancelable: true })),
+            ),
+        );
+        await page.locator('.showcase nav button').last().tap();
+        for (const width of [320, 390, 550, 760, 901, 1440]) {
+            await page.setViewportSize({ width, height: 800 });
+            await frames(page);
+            const cards = track.locator('.site-card');
+            assert.equal(await cards.count(), 5);
+            assert.deepEqual(
+                await cards.evaluateAll((nodes) =>
+                    nodes.filter((n) => n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 1).map((n) => n.textContent.trim()),
+                ),
+                [],
+                `${width}px: sites fit`,
+            );
+            assert.ok(
+                await track.evaluate((t) => [...t.children].every((el) => el.scrollWidth <= el.clientWidth + 1)),
+                `${width}px: no sideways chapter overflow`,
+            );
+        }
+        return errors;
     },
     async 'Home: Reset leaves the layout pills behind the native dialog backdrop'(browser) {
         const { ctx, page, errors } = await open(browser, WIDE, { path: '/' });
@@ -3095,7 +3244,7 @@ const TESTS = {
         const links = await cells(page, 'lg-links');
         await key('#lg-links .panel-grip', 'ArrowDown');
         await key('#lounge > .panel-head .panel-grip', 'ArrowDown');
-        const mine = await Promise.all(['home', 'home-lounge', 'home-finance'].map(save));
+        const mine = await Promise.all(['home', 'home-lounge-teaser', 'home-finance'].map(save));
         assert.ok(mine.every(Boolean), `each board saved: ${mine}`);
         await press(bar, 'Reset layout');
         await sleep(600);
@@ -3105,7 +3254,7 @@ const TESTS = {
             [
                 await cells(page, 'lg-links'),
                 await hidden('fin-chart'),
-                await Promise.all(['home', 'home-lounge', 'home-finance'].map(save)),
+                await Promise.all(['home', 'home-lounge-teaser', 'home-finance'].map(save)),
                 await shown(bar, 'Undo reset'),
                 await shown('#amazonian > .panel-head', '↶'),
                 (await states()).includes('Layout reset'),
@@ -3114,13 +3263,13 @@ const TESTS = {
             [links, false, [null, null, null], true, false, false, 'Layout reset'],
             "Reset: [the Lounge's links, the chart hidden, saves, Undo offered, an Undo on a box it changed nothing in, a box announcing it too, the page announcing]",
         );
-        // The Lounge's meme hidden since, then Undo: the Finance box as it was, saved again; the Lounge box keeps its change, a row lower on
+        // The Lounge's intro hidden since, then Undo: the Finance box as it was, saved again; the Lounge box keeps its change, a row lower on
         // the page as the visitor had it, and holds its blocks as they are now (a row shorter than it was)
-        await page.click('#lg-meme > .panel-grab .panel-close', { force: true });
+        await page.click('#lg-intro > .panel-grab .panel-close', { force: true });
         await sleep(400);
         await press(bar, 'Undo reset');
         await sleep(600);
-        const [lounge, home] = [await save('home-lounge'), await save('home')];
+        const [lounge, home] = [await save('home-lounge-teaser'), await save('home')];
         const box = (save) => JSON.parse(save).items.find((i) => i.id === 'lounge');
         const fits = await page.evaluate(() => {
             const b = document.querySelector('#lounge > .panel-body'),
@@ -3129,7 +3278,7 @@ const TESTS = {
         });
         const undone = [
             await hidden('fin-chart'),
-            await hidden('lg-meme'),
+            await hidden('lg-intro'),
             await cells(page, 'lg-links'),
             await save('home-finance'),
             lounge !== null && lounge !== mine[1],
@@ -3140,13 +3289,13 @@ const TESTS = {
         assert.deepEqual(
             undone,
             [true, true, links, mine[2], true, box(mine[0]).y, true, 'Layout restored'],
-            `Undo: [the chart hidden, the meme hidden, the links at their default, the Finance save, the Lounge's own, the box's row, it holds its blocks, the page announcing] ${JSON.stringify(undone)}`,
+            `Undo: [the chart hidden, the intro hidden, the links at their default, the Finance save, the Lounge's own, the box's row, it holds its blocks, the page announcing] ${JSON.stringify(undone)}`,
         );
         // The Lounge box's own Reset: its blocks only, the page and the Finance box left as they are
         await press('#lounge > .panel-head', '↺');
         await sleep(600);
         assert.deepEqual(
-            [await hidden('lg-meme'), await save('home-lounge'), await save('home-finance'), await save('home'), await shown(bar, 'Reset layout')],
+            [await hidden('lg-intro'), await save('home-lounge-teaser'), await save('home-finance'), await save('home'), await shown(bar, 'Reset layout')],
             [false, null, mine[2], home, true],
             "the box's own Reset",
         );
@@ -3193,7 +3342,7 @@ const TESTS = {
             await page.evaluate(() => document.querySelector('#lounge > .panel-head .panel-close').click());
             await sleep(400);
             const before = await saves(page);
-            assert.deepEqual(Object.keys(before), ['board:home-lounge:phone', 'board:home:phone'], 'arranged: the box and the page saved');
+            assert.deepEqual(Object.keys(before), ['board:home-lounge-teaser:phone', 'board:home:phone'], 'arranged: the box and the page saved');
             await press(page, '[data-board-bar="home"]');
             assert.deepEqual(
                 [await saves(page), await page.evaluate(() => document.getElementById('lounge').hidden), await custom(page), await bar(page)],
@@ -3213,16 +3362,16 @@ const TESTS = {
         const { page, errors } = await open(browser, WIDE, { path: '/' });
         all.push(...errors);
         await center(page, 'lounge');
-        await page.evaluate(() => document.querySelector('#lg-meme > .panel-grab .panel-close').click());
+        await page.evaluate(() => document.querySelector('#lg-intro > .panel-grab .panel-close').click());
         await sleep(400);
         await press(page, '[data-board-bar="home"]');
         await press(page, '#lounge > .panel-head');
         assert.deepEqual(
-            [await page.evaluate(() => document.getElementById('lg-meme').hidden), await bar(page)],
+            [await page.evaluate(() => document.getElementById('lg-intro').hidden), await bar(page)],
             [true, 'Reset layout'],
-            "the box's own Undo: [the meme hidden, the page's bar]",
+            "the box's own Undo: [the intro hidden, the page's bar]",
         );
-        // The box then narrowed into its 12-column layout (its wide save, the meme hidden, still kept): the page's Reset widens the box back,
+        // The box then narrowed into its 12-column layout (its wide save, the intro hidden, still kept): the page's Reset widens the box back,
         // and its blocks come back at their default rather than from that save
         await page.focus('#lounge > .panel-edge[data-dir="se"]');
         for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowLeft');
@@ -3232,9 +3381,9 @@ const TESTS = {
         assert.equal(await inner(), '12', 'narrowed into its 12-column layout');
         await press(page, '[data-board-bar="home"]');
         assert.deepEqual(
-            [await inner(), await page.evaluate(() => document.getElementById('lg-meme').hidden), await custom(page), await saves(page)],
+            [await inner(), await page.evaluate(() => document.getElementById('lg-intro').hidden), await custom(page), await saves(page)],
             ['24', false, false, {}],
-            'narrowed, Reset: [columns, the meme hidden, custom, saves]',
+            'narrowed, Reset: [columns, the intro hidden, custom, saves]',
         );
         return all.concat(errors);
     },
@@ -3273,20 +3422,20 @@ const TESTS = {
             const box = () =>
                 page.evaluate(() => [
                     getComputedStyle(document.querySelector('#lounge .board')).getPropertyValue('--cols').trim(),
-                    document.getElementById('lg-meme').hidden,
+                    document.getElementById('lg-intro').hidden,
                 ]);
             await center(page, 'lounge');
             await page.focus('#lounge > .panel-edge[data-dir="se"]');
             for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowLeft');
             await sleep(800);
             await steady(page);
-            await page.evaluate(() => document.querySelector('#lg-meme > .panel-grab .panel-close').click());
+            await page.evaluate(() => document.querySelector('#lg-intro > .panel-grab .panel-close').click());
             await sleep(400);
-            assert.deepEqual(await box(), ['12', true], `${init.name}, narrowed: [columns, the meme hidden]`);
+            assert.deepEqual(await box(), ['12', true], `${init.name}, narrowed: [columns, the intro hidden]`);
             await press();
-            assert.deepEqual([...(await box()), await bar()], ['24', false, 'Undo reset'], `${init.name}, after Reset: [columns, the meme hidden, the bar]`);
+            assert.deepEqual([...(await box()), await bar()], ['24', false, 'Undo reset'], `${init.name}, after Reset: [columns, the intro hidden, the bar]`);
             await press();
-            assert.deepEqual(await box(), ['12', true], `${init.name}, after Undo: [columns, the meme hidden]`);
+            assert.deepEqual(await box(), ['12', true], `${init.name}, after Undo: [columns, the intro hidden]`);
             await page.context().close();
         }
         // A panel being dragged when Reset is pressed (a second pointer, a script): the gesture ends first, so it can't land its move over the default
@@ -3318,7 +3467,7 @@ const TESTS = {
         );
         return all.concat(errors);
     },
-    async "Home: a block made taller holds what it holds in its middle (none of it out of reach when it's too tall), the Spotify player fills its block and stops at its own height, and a block narrowed keeps its sites and pills inside it"(
+    async "Home: a block made taller holds what it holds in its middle (none of it out of reach when it's too tall), and a block narrowed keeps its pills inside it"(
         browser,
     ) {
         const all = [];
@@ -3347,26 +3496,9 @@ const TESTS = {
             return Math.round(top);
         });
         assert.ok(over >= 0, `too tall for its block, the tools' first note sits ${over}px from the body's top`);
-        // The player, made taller, then as short as it goes: it covers the block's body each time, and the block stops at the player's 500px
-        const player = () =>
-            page.evaluate(() => {
-                const b = document.querySelector('#lg-spotify > .panel-body').getBoundingClientRect(),
-                    f = document.querySelector('#lg-spotify iframe').getBoundingClientRect();
-                return [b.top, b.height, f.top, f.height].map(Math.round);
-            });
-        await corner(page, 'lg-spotify', 'ArrowDown', 8);
-        const tall = await player();
-        await corner(page, 'lg-spotify', 'ArrowUp', 20);
-        const short = await player();
-        assert.deepEqual(
-            [tall[1] > 600, tall[2] === tall[0] && tall[3] === tall[1], short[1] >= 500 && short[1] < 520, short[2] === short[0] && short[3] === short[1]],
-            [true, true, true, true],
-            `taller ${tall}, shortest ${short} (body top and height, player top and height)`,
-        );
         await page.context().close();
         // In every tier: at its default height what each block holds sits within half a row of its top (the room its rows round up to).
-        // Narrowed by its own width, not its box's: nothing a block holds past its sides, no site or pill over another, the sites at every
-        // column on the way down; at 901px a box keeps 24 columns, where a sixth of it would be narrower than a pill
+        // Narrowed by its own width, not its box's: nothing a block holds past its sides, no pill over another; at 901px a box keeps 24 columns, where a sixth of it would be narrower than a pill
         const fits = (page, id) =>
             page.evaluate((id) => {
                 const b = document.querySelector(`#${id} > .panel-body`),
@@ -3407,34 +3539,6 @@ const TESTS = {
                 }),
             );
             assert.deepEqual(low, [], `${width}px: what a block holds further than half a row from its top at its default height`);
-            for (let step = 0, last; step < 24; step++) {
-                const got = await fits(page, 'lg-sites');
-                assert.deepEqual(
-                    [got.past, got.over, got.sideways <= 1],
-                    [[], 0, true],
-                    `the sites at ${width}px, ${got.width}px wide: ${JSON.stringify(got)}`,
-                );
-                if (got.width === last) break;
-                last = got.width;
-                await corner(page, 'lg-sites', 'ArrowLeft', 1, 0);
-                await frames(page);
-            }
-            // At its narrowest a short name stays whole (a smaller label in a block under 16rem); on a phone's narrowest block it may break
-            if (width > 640)
-                assert.deepEqual(
-                    await page.evaluate(() =>
-                        [...document.querySelectorAll('#lg-sites .site-card span')]
-                            .filter((s) => ['dos.zone', 'neal.fun'].includes(s.textContent.trim()))
-                            .filter((s) => {
-                                const r = document.createRange();
-                                r.selectNodeContents(s);
-                                return new Set([...r.getClientRects()].map((l) => Math.round(l.top))).size > 1;
-                            })
-                            .map((s) => s.textContent.trim()),
-                    ),
-                    [],
-                    `${width}px: short names broken at the sites' narrowest`,
-                );
             for (const id of ['lg-links', 'az-tools', 'fin-intro']) {
                 await corner(page, id, 'ArrowLeft', 24);
                 const got = await fits(page, id);
@@ -3467,14 +3571,13 @@ const TESTS = {
                 return [c.borderTopWidth, c.paddingTop, getComputedStyle(slot, '::before').content, getComputedStyle(slot.querySelector('img')).objectFit];
             }, id);
         const frost = (page, id) => page.evaluate((id) => getComputedStyle(document.getElementById(id)).backdropFilter, id);
-        // Framed and unlabeled on the clear boards (the Lounge, a box on home), Nexus's glass board keeping its slot's label; the picture
+        // Framed and unlabeled on the clear boards (the Lounge), Nexus's glass board keeping its slot's label; the picture
         // stretched to its frame on each (Doshus, 2026-10-17)
         for (const [path, id, want] of [
             ['/thelounge.html', 'meme-1', ['2px', '8px', 'none', 'fill']],
-            ['/', 'lg-meme', ['2px', '8px', 'none', 'fill']],
             ['/nexus.html', 'meme-1', ['1px', '0px', '"MEDIA / NODE"', 'fill']],
         ]) {
-            const { page, errors } = await open(browser, WIDE, { path, route });
+            const { page, errors } = await open(browser, { viewport: { width: 1440, height: 1400 } }, { path, route });
             all.push(...errors);
             await center(page, id); // its picture loads lazily
             await page.waitForFunction((id) => document.querySelector(`#${id} img`)?.complete, id);
@@ -3484,24 +3587,12 @@ const TESTS = {
                 const rest = await frost(page, id);
                 await page.evaluate(() => document.querySelector('.board').classList.add('is-lean'));
                 assert.deepEqual([rest, await frost(page, id)], ['blur(10px)', 'none'], `${path} #${id}: frosted at rest, then lean`);
+                // Fit still uses the natural aspect ratio of the picture inside its frame.
+                await page.dblclick('#meme-1 > .panel-edge[data-dir="se"]');
+                await sleep(600);
+                const slot = await page.locator('#meme-1 > .random-meme-fixed').boundingBox();
+                assert.ok(Math.abs(slot.height - slot.width * 3) <= 17, `fitted: ${slot.width}x${slot.height}`);
             }
-            if (id !== 'lg-meme') {
-                await page.context().close();
-                continue;
-            }
-            // Not frosted again inside a box that already frosts what's behind it
-            assert.equal(await frost(page, id), 'none', "the home meme block's own frost");
-            // Narrowed to a quarter of its box, then fitted: its picture's shape, inside the frame, to within the row it rounds to
-            await page.focus('#lg-meme > .panel-edge[data-dir="se"]');
-            for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowLeft');
-            await sleep(400);
-            await page.dblclick('#lg-meme > .panel-edge[data-dir="se"]');
-            await sleep(600);
-            const slot = await page.locator('#lg-meme > .random-meme-fixed').boundingBox();
-            assert.ok(
-                Math.abs(slot.height - slot.width * 3) <= 9,
-                `fitted: the slot ${Math.round(slot.width)}x${Math.round(slot.height)}, its picture ${Math.round(slot.width)}x${Math.round(slot.width * 3)}`,
-            );
             await page.context().close();
         }
         return all;
@@ -3752,9 +3843,10 @@ const TESTS = {
                 [false, carried],
                 `a press whose release went unseen, and a carried block when the page is told of a change: ${JSON.stringify([unseen, told, carried])}`,
             );
-            // Spotify's dots sit on its frame, its one pointer handle: a quick first move onto the frame still lifts it
-            await center(page, 'lg-spotify');
-            const d = await page.locator('#lg-spotify > .panel-dots').boundingBox();
+            // Keep the iframe drag regression without loading a third-party player on Home.
+            await page.locator('#lg-intro .panel-body').evaluate((body) => body.replaceChildren(document.createElement('iframe')));
+            await center(page, 'lg-intro');
+            const d = await page.locator('#lg-intro > .panel-dots').boundingBox();
             await page.mouse.move(d.x + d.width / 2, d.y + 6);
             await page.mouse.down();
             for (const dy of [25, 60]) {
@@ -3765,7 +3857,7 @@ const TESTS = {
             const lifted = await page.evaluate(() => document.querySelector('#lounge .board').classList.contains('is-arranging'));
             await page.keyboard.press('Escape');
             await page.mouse.up();
-            assert.equal(lifted, true, 'Spotify lifted by its dots, the first move landing on its frame');
+            assert.equal(lifted, true, 'An iframe block lifted by its dots, the first move landing on its frame');
             await page.context().close();
         }
         // A finger held still and let go: the click it fires reaches nothing, not the ✕ its pick just made live under it
@@ -3788,7 +3880,7 @@ const TESTS = {
                     const r = document.querySelector(q).getBoundingClientRect();
                     return { x: r.left + r.width / 2, y: r.top + r.height / 2, radiusX: 12, radiusY: 12 };
                 }, q);
-            const held = ['lg-meme', 'lg-sites', 'az-tools', 'fin-intro'];
+            const held = ['lg-intro', 'lg-links', 'az-tools', 'fin-intro'];
             for (const [id, q] of [...held.map((id) => [id, `#${id} > .panel-grab .panel-close`]), ['az-slack', '#slackText']]) {
                 await center(page, id);
                 await touch('touchStart', [await at(q)]);
@@ -3828,7 +3920,7 @@ const TESTS = {
             const cdp = await ctx.newCDPSession(page);
             const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
             const hid = [];
-            for (const id of ['lg-intro', 'az-intro', 'lg-sites']) {
+            for (const id of ['lg-intro', 'az-intro', 'lg-links']) {
                 await center(page, id);
                 const c = await page.evaluate((id) => {
                     const r = document.querySelector(`#${id} > .panel-grab .panel-close`).getBoundingClientRect();
@@ -3841,7 +3933,7 @@ const TESTS = {
             }
             const hover = await page.evaluate(() => matchMedia('(hover: hover)').matches),
                 fingered = await page.evaluate(() => document.documentElement.hasAttribute('data-touch'));
-            await page.mouse.move(720, 450); // over the sites, centered last (a frame keeps a mouse's moves from the page)
+            await page.mouse.move(720, 450); // over the links, centered last (a frame keeps a mouse's moves from the page)
             await page.mouse.move(740, 460);
             const moused = await page.evaluate(() => document.documentElement.hasAttribute('data-touch'));
             await laptop.close();

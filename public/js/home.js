@@ -7,7 +7,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const slackText = document.getElementById('slackText');
     if (slackText) slackText.addEventListener('click', handleSlackClick);
 
-    initSpotifyEmbed();
+    initShowcase();
+    const lounge = document.getElementById('lounge-chapters');
+    lounge?.addEventListener('showcaseopen', e => window.loadUniversalMemes(e.detail), { once: true });
+    lounge?.addEventListener('showcaseopen', ({ detail: dialog }) => {
+        const player = dialog.querySelector('#spotify-embed');
+        initSpotifyEmbed(player);
+        dialog.addEventListener('close', () => player.removeAttribute('src'), { once: true });
+    });
     initDiscordModal();
     initSocialShelf();
 
@@ -60,7 +67,7 @@ function initSocialShelf() {
     const shelf = document.querySelector('.social-container');
     const prev = document.querySelector('.social-prev');
     const next = document.querySelector('.social-next');
-    const progress = document.querySelector('.social-progress');
+    const progress = document.querySelector('#socials .social-progress');
     if (!shelf || !prev || !next || !progress) return;
 
     // Warm the whole row as it approaches, including icons beyond the horizontal clip.
@@ -71,19 +78,7 @@ function initSocialShelf() {
     }, { rootMargin: '300px 0px' });
     nearby.observe(shelf);
 
-    function updateEnds() {
-        const atStart = shelf.scrollLeft <= 1;
-        const atEnd = shelf.scrollLeft + shelf.clientWidth >= shelf.scrollWidth - 1;
-        // Keep keyboard focus on the shelf when its focused arrow disappears.
-        if (atStart && prev.matches(':focus-visible')) shelf.firstElementChild?.focus({ preventScroll: true });
-        if (atEnd && next.matches(':focus-visible')) shelf.lastElementChild?.focus({ preventScroll: true });
-        progress.hidden = atStart && atEnd;
-        progress.value = atStart ? 0 : atEnd ? 1 : shelf.scrollLeft / (shelf.scrollWidth - shelf.clientWidth);
-        prev.disabled = atStart;
-        next.disabled = atEnd;
-    }
-    prev.addEventListener('click', () => shelf.scrollBy({ left: -shelf.clientWidth }));
-    next.addEventListener('click', () => shelf.scrollBy({ left: shelf.clientWidth }));
+    bindRail(shelf, prev, next, progress);
     // Capture on the original tile so a short press still clicks it. Touch and wheel stay native.
     let dragged = false;
     shelf.addEventListener('dragstart', (event) => event.preventDefault());
@@ -112,9 +107,104 @@ function initSocialShelf() {
         event.preventDefault();
         event.stopPropagation();
     }, true);
+}
+
+function bindRail(shelf, prev, next, progress, step = direction => shelf.scrollBy({ left: direction * shelf.clientWidth })) {
+    function updateEnds() {
+        const atStart = shelf.scrollLeft <= 1;
+        const atEnd = shelf.scrollLeft + shelf.clientWidth >= shelf.scrollWidth - 1;
+        // Keep keyboard focus on the shelf when its focused arrow disappears.
+        if ((atStart && prev.matches(':focus-visible')) || (atEnd && next.matches(':focus-visible'))) {
+            const edge = atStart ? shelf.firstElementChild : shelf.lastElementChild;
+            (edge?.tabIndex >= 0 ? edge : shelf).focus({ preventScroll: true });
+        }
+        progress.hidden = atStart && atEnd;
+        progress.value = atStart ? 0 : atEnd ? 1 : shelf.scrollLeft / (shelf.scrollWidth - shelf.clientWidth);
+        prev.disabled = atStart;
+        next.disabled = atEnd;
+    }
+    prev.addEventListener('click', () => step(-1));
+    next.addEventListener('click', () => step(1));
     shelf.addEventListener('scroll', updateEnds);
     new ResizeObserver(updateEnds).observe(shelf);
     updateEnds();
+}
+
+// One shell; the opener supplies its chapter template, accent and optional destination.
+function initShowcase() {
+    const dialog = document.querySelector('dialog.showcase');
+    if (!dialog?.showModal) return;
+    const track = dialog.querySelector('.showcase-track');
+    const full = dialog.querySelector('header a');
+    const back = dialog.querySelector('header button');
+    const [prev, next] = dialog.querySelectorAll('nav button');
+    // A swipe or wheel can rest between chapters. Advance to the next boundary in that direction.
+    const step = direction => {
+        const width = track.clientWidth;
+        const index = (track.scrollLeft + direction * 1.5) / width;
+        track.scrollTo({ left: width * (direction > 0 ? Math.ceil(index) : Math.floor(index)) });
+    };
+    bindRail(track, prev, next, dialog.querySelector('progress'), step);
+    // Keep visited media connected while another section is open: a late Video.js load
+    // skips detached players. Unvisited templates stay inert.
+    const parked = new Map();
+    let current, snap;
+    document.querySelectorAll('[data-showcase]').forEach(opener => {
+        const chapters = document.getElementById(opener.dataset.showcase);
+        if (!(chapters instanceof HTMLTemplateElement)) return;
+        opener.addEventListener('click', e => {
+            if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ||
+                document.documentElement.hasAttribute('data-board-edit') || dialog.open) return;
+            e.preventDefault();
+            const top = scrollY, left = scrollX;
+            if (current !== chapters) {
+                if (current) parked.get(current).append(...track.children);
+                if (!parked.has(chapters)) {
+                    const holder = document.createElement('div');
+                    holder.hidden = true;
+                    chapters.after(holder);
+                    parked.set(chapters, holder);
+                    track.replaceChildren(chapters.content);
+                } else track.replaceChildren(...parked.get(chapters).children);
+                current = chapters;
+            }
+            dialog.setAttribute('aria-label', chapters.dataset.title);
+            dialog.style.setProperty('--accent', getComputedStyle(opener).getPropertyValue('--accent'));
+            full.hidden = !opener.hasAttribute('href');
+            if (full.hidden) full.removeAttribute('href');
+            else full.href = opener.href;
+            dialog.showModal();
+            track.scrollTo({ left: 0, behavior: 'instant' });
+            for (const chapter of track.children) chapter.scrollTop = 0;
+            chapters.dispatchEvent(new CustomEvent('showcaseopen', { detail: dialog }));
+            dialog.addEventListener('close', () => {
+                opener.focus({ preventScroll: true });
+                window.scrollTo({ top, left, behavior: 'instant' });
+            }, { once: true });
+        });
+    });
+    back.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('keydown', e => {
+        if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
+            e.target.closest('input, textarea, select, [contenteditable], [role="slider"], video')) return;
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        e.preventDefault();
+        step(e.key === 'ArrowLeft' ? -1 : 1);
+    });
+    track.addEventListener('wheel', e => {
+        if (!e.cancelable || e.defaultPrevented || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey ||
+            !e.deltaY || e.deltaX || e.target.closest('a, button, iframe, embed, object, input, textarea, select, video, audio, [contenteditable], [role="button"], [role="slider"]')) return;
+        for (let node = e.target; node !== track; node = node.parentElement) {
+            if (node.scrollHeight > node.clientHeight && /auto|scroll/.test(getComputedStyle(node).overflowY)) return;
+        }
+        const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? track.clientWidth : 1;
+        e.preventDefault();
+        // Proximity snap otherwise swallows small wheel ticks before they accumulate.
+        track.classList.add('is-panning');
+        track.scrollLeft += e.deltaY * unit;
+        clearTimeout(snap);
+        snap = setTimeout(() => track.classList.remove('is-panning'), 160);
+    }, { passive: false });
 }
 
 // ─── DISCORD WIDGET MODAL ───
@@ -156,14 +246,13 @@ function initDiscordModal() {
 }
 
 // --- Feature Functions Below ---
-function initSpotifyEmbed() {
+function initSpotifyEmbed(iframe) {
     const playlistIds = [
         '7oanTkXtuVwcAUx882IQqD', '1lHiEucVsKf04tip7VetOo', '0s3TtgkY01p1L8PRqUggVV',
         '1YnNTk8GPvXPDJdzktSwwJ', '6BIUohSTfEaLfuFlWvtAVd', '1Z5J2B3Y218mcndyLLLOCN',
         '4BCpeg24zmnImrDSEVfEm0', '0dtsgsCgovlqVMCf5DNraj', '1BC12paN2yVqj81zHzB2B1',
         '2HrlpE0Cu2fXDubcHaBpsF'
     ];
-    const iframe = document.getElementById('spotify-embed');
     if (iframe) {
         const selectedId = playlistIds[Math.floor(Math.random() * playlistIds.length)];
         iframe.src = `https://open.spotify.com/embed/playlist/${selectedId}`;

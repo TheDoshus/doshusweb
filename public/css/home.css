@@ -4,7 +4,7 @@
 .ctaPopup::backdrop { background: oklch(var(--space-oled) / 0.5); backdrop-filter: blur(6px); }
 body:is(.zp-motion-throttled, :has(.board[data-board="home"].is-lean)) .ctaPopup::backdrop { backdrop-filter: none; }
 .ctaPopup[open] { display: flex; justify-content: center; align-items: center; align-items: safe center; } /* plain center first, for a browser without safe */
-body:has(> .ctaPopup[open]) { overflow: hidden; }
+body:has(> :is(.ctaPopup, .showcase)[open]) { overflow: hidden; }
 .ctaPopup-content {
     position: relative;
     padding: 1.85rem 1.75rem 1.5rem;
@@ -159,12 +159,6 @@ body:has(.board[data-board="home"].is-lean) :is(.ctaPopup, .hero > .glass-contro
 @container box (max-width: 1080px) { .home-box .board { --cols: 24; --min-cols: 6; } }
 @container box (max-width: 770.5px) { .home-box .board { --cols: 12; --min-cols: 4; } }
 @container box (max-width: 468.5px) { .home-box .board { --cols: 6; --min-cols: 3; } }
-/* The Lounge box's: Spotify beside the meme, each a block of its own. The player fills its block,
-   however tall it's made: its frame, in flow, is what the block measures as its content (the
-   player's 500px, as it was, so the block is never shorter) and the player covers the block's body.
-   The meme is a media block, framed as the Lounge's are (board.css) */
-.spotify-embed { height: 500px; }
-.spotify-embed iframe { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 12px; }
 .panel.home-box p { opacity: 0.9; line-height: 1.6; font-size: clamp(0.9rem, 2.5vw, 1rem); }
 .panel.finance-box > .panel-head > h2 { font-size: clamp(2rem, 3vw, 2.25rem); }
 .panel.home-box h3 { margin-bottom: 0.5rem; font-size: clamp(1.2rem, 4vw, 1.5rem); } /* the Finance box's quick-link header */
@@ -235,7 +229,7 @@ body:has(.board[data-board="home"].is-lean) :is(.ctaPopup, .hero > .glass-contro
 /* Social Media Carousel */
 button.social-item { font: inherit; }
 .social-item, .social-item img { -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
-.social-container.is-panning { scroll-snap-type: none; scroll-behavior: auto; }
+:is(.social-container, .showcase-track).is-panning { scroll-snap-type: none; scroll-behavior: auto; }
 .social-carousel { position: relative; width: 100%; --shelf-clearance: clamp(2rem, 4.5cqi, 2.75rem); }
 .social-container {
     display: flex; gap: clamp(0.75rem, 2.5cqi, 1.25rem);
@@ -407,8 +401,52 @@ button.social-item { font: inherit; }
 .pillBtn.lounge { --pill-accent: var(--accent-lounge);  --pill-glow: 25px; font-weight: 600; }
 .pillBtn.fin    { --pill-accent: var(--accent-finance); --pill-glow: 15px; font-weight: 600; }
 
-/* lounge Box */
-:is(#lg-intro, #lg-sites) > .panel-body > p { margin-block: 1rem 0.5rem; font-weight: 500; font-size: 0.95rem; }
+/* The chapter shell shares the social shelf rail. Vertical overflow belongs to each chapter. */
+.showcase.glass-dock {
+    margin: auto; width: min(74rem, 96vw); height: min(48rem, 94dvh); overflow: hidden;
+    grid-template-rows: auto minmax(0, 1fr) auto; --glass-smoke: oklch(var(--space-oled) / 0.86);
+}
+.showcase[open] { display: grid; }
+.showcase::backdrop { background: oklch(var(--space-oled) / 0.62); }
+.showcase .glass-controls { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: clamp(0.6rem, 2vw, 1.5rem); }
+.showcase .glass-controls :is(button, a) { min-height: 44px; padding: 0.7rem 1rem; font: 600 clamp(0.8rem, 2vw, 1rem) var(--font-button); color: var(--text-main); border-radius: 2rem; text-decoration: none; cursor: pointer; }
+.showcase nav.glass-controls button { width: 46px; padding: 0; font-size: 1.75rem; }
+.showcase button:disabled { opacity: 0.35; cursor: default; }
+.showcase .social-progress:not([hidden]) { position: static; translate: none; --rail-ink: oklch(var(--accent)); }
+.showcase-track { display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; overscroll-behavior: contain; scrollbar-width: none; }
+.showcase-track:focus-visible { outline-offset: -3px; }
+.showcase-track > section {
+    flex: 0 0 100%; min-width: 0; overflow-y: auto; scroll-snap-align: start; container: panel / inline-size;
+    display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 1.25rem;
+    padding: 1rem clamp(1rem, 5vw, 4rem); text-align: center;
+}
+.showcase-track > section > * { flex: none; }
+.showcase h2 { font: 700 clamp(1.6rem, 5cqi, 3.5rem) var(--font-title); color: oklch(var(--accent)); }
+.showcase .button-group { justify-content: center; max-width: 36rem; }
+.showcase .pillBtn { --pill-accent: var(--accent); justify-content: center; }
+body:has(.board.is-lean) .showcase { --glass-blur: none; }
+@media (prefers-reduced-motion: no-preference) {
+    body:not(.zp-motion-throttled, :has(.board.is-lean)) .showcase {
+        transition: opacity 180ms, transform 180ms, display 180ms allow-discrete, overlay 180ms allow-discrete;
+        &:not([open]) { opacity: 0; transform: translateY(1rem); }
+        @starting-style { &[open] { opacity: 0; transform: translateY(1rem); } }
+        & .showcase-track:not(.is-panning) { scroll-behavior: smooth; }
+    }
+}
+
+/* Lounge content */
+.lounge-media { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; width: 100%; }
+.lounge-media > * { width: 100%; height: clamp(16rem, 48dvh, 28rem); border: 0; border-radius: 1rem; }
+.lounge-media .random-meme-fixed { height: 100%; }
+.lounge-media .random-meme-fixed::before { content: none; }
+.lounge-media .random-meme-fixed img { object-fit: contain; }
+@media (scripting: none) {
+    #lounge, #lounge .panel { grid-column: 1 / -1; }
+    #lounge { grid-row: span 14; }
+}
+#lg-links .button-group { margin-top: 0; align-items: center; justify-content: center; }
+#lg-links .pillBtn { width: fit-content; max-width: 100%; justify-content: center; }
+#lg-intro > .panel-body > p { margin-block: 1rem 0.5rem; font-weight: 500; font-size: 0.95rem; }
 
 /* Category Tags */
 .category-tags { display: flex; flex-wrap: wrap;
@@ -426,7 +464,7 @@ button.social-item { font: inherit; }
 
 /* Featured Sites - Smaller, More Square */
 .featured-sites { display: grid; width: 100%; min-height: 11rem; align-items: center; gap: 0.4rem; justify-content: center;
-    grid-template-columns: repeat(6, minmax(60px, 1fr));
+    grid-template-columns: repeat(5, minmax(60px, 1fr));
 }
 .site-card { min-width: 0; /* square, but free to be narrower than its content is tall, so its column can shrink */
     aspect-ratio: 1; text-align: center; transition: all 0.3s ease; text-decoration: none; display: flex; flex-direction: column; align-items: center;
@@ -524,8 +562,7 @@ button.social-item { font: inherit; }
     .credit-card-item { flex: 0 0 120px; width: 120px; min-width: 120px; }
     .card-title { font-size: 0.65rem; min-height: 2rem; }
 }
-/* The sites wrap by their own block's width, which a visitor can make narrower than its box: six
-   across, three from 770.5px, two from 468.5px, as they did by the box's */
+/* Site cards wrap with their chapter. */
 @container panel (max-width: 770.5px) {
     .featured-sites { grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
     .site-card span { font-size: 1rem; }

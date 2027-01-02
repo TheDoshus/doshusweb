@@ -543,9 +543,9 @@ async function renderVideoMeme(container, randomFile) {
 }
 
 // Universal meme/video loader - Auto-loads from JSON on ANY page
-async function loadUniversalMemes() {
-    // Find ALL meme containers on the current page using their CSS classes
-    const containers = document.querySelectorAll('.random-meme-fixed');
+async function loadUniversalMemes(root = document) {
+    // A deferred section can load just its own slots.
+    const containers = root.querySelectorAll('.random-meme-fixed');
     if (containers.length === 0) return; // If no containers exist on this page, silently stop running
 
     try {
@@ -582,7 +582,7 @@ async function loadUniversalMemes() {
         containers.forEach(c => c.replaceChildren(memeUnavailable()));
     }
 }
-window.addEventListener('DOMContentLoaded', loadUniversalMemes);
+window.addEventListener('DOMContentLoaded', () => loadUniversalMemes());
 
 // ─── UNIVERSAL COLLAPSIBLE SECTIONS & MODALS ───
 // Folds are native <details class="fold"> (board.css): the browser opens, closes and announces
